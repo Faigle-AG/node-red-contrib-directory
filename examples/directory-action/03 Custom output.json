@@ -1,68 +1,71 @@
 [
     {
-        "id": "da3000",
-        "type": "tab",
-        "label": "directory-action 03 \u00b7 Custom output",
-        "disabled": true,
-        "info": "**List a folder into msg.result**\n\nLists the example folder and writes the result to `msg.result` instead of `msg.file`.\n\n**Prerequisites:** `@faigle/node-red-contrib-directory`.\n\n**Setup:** before you start Node-RED, set these environment variables to **absolute** paths in a\ndisposable location. A literal `~` or `${...}` is not expanded:\n- `NODE_RED_EXAMPLE_DIR`: a folder created only for this example (**it is deleted recursively**)\n\nConfigure **all** listed variables before you enable the tab. Each node checks its own paths when the flow reaches it: if one is\nunset, that node reports its path as missing and stops (a watcher reports a start-up error and watches nothing), but earlier steps\nof the same click may already have created, copied or moved folders. Nothing is rolled back.\n\n**Activation:** this tab is disabled. Enable it, deploy, then click **List test/data** (the original name; it now lists your folder).\n\n**Effects:** Read-only. Deploying does nothing until you click.\n\n**Expected result:** `msg.result.contents` with the folder entries.\n\n**Cleanup:** none needed.\n\n**Not verified:** Windows paths, real file-system events, and behaviour in the editor."
-    },
-    {
-        "id": "da3004",
+        "id": "f41c7bf2b9cce060",
         "type": "comment",
-        "z": "da3000",
-        "name": "Custom output (see the tab's description)",
-        "info": "**List a folder into msg.result**\n\nLists the example folder and writes the result to `msg.result` instead of `msg.file`.\n\n**Prerequisites:** `@faigle/node-red-contrib-directory`.\n\n**Setup:** before you start Node-RED, set these environment variables to **absolute** paths in a\ndisposable location. A literal `~` or `${...}` is not expanded:\n- `NODE_RED_EXAMPLE_DIR`: a folder created only for this example (**it is deleted recursively**)\n\nConfigure **all** listed variables before you enable the tab. Each node checks its own paths when the flow reaches it: if one is\nunset, that node reports its path as missing and stops (a watcher reports a start-up error and watches nothing), but earlier steps\nof the same click may already have created, copied or moved folders. Nothing is rolled back.\n\n**Activation:** this tab is disabled. Enable it, deploy, then click **List test/data** (the original name; it now lists your folder).\n\n**Effects:** Read-only. Deploying does nothing until you click.\n\n**Expected result:** `msg.result.contents` with the folder entries.\n\n**Cleanup:** none needed.\n\n**Not verified:** Windows paths, real file-system events, and behaviour in the editor.",
+        "name": "03 Custom output",
+        "info": "Creates a nested folder and lists its parent. List results include contents. Create/delete results are true. Delete recursively removes only this example folder.\n\nDeploy, then click the numbered Inject buttons in order. Results appear in Debug. Nothing is written until you click. Paths are relative to Node-RED's working directory; no repository checkout or environment variables are needed. Only use the example folder for disposable data. Writes replace their sample files. Cleanup: remove ./node-red-examples/directory/action-3 when finished.",
         "x": 220,
         "y": 40,
         "wires": []
     },
     {
-        "id": "da3001",
+        "id": "5891afc2d5bdbbfe",
         "type": "inject",
-        "name": "List test/data",
-        "props": [
-            {
-                "p": "payload"
-            }
-        ],
+        "name": "1. Create and list",
+        "props": [],
         "repeat": "",
         "crontab": "",
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 260,
-        "y": 740,
+        "x": 160,
+        "y": 120,
         "wires": [
             [
-                "da3002"
+                "a21ee3c635ce7d8b"
             ]
-        ],
-        "z": "da3000"
+        ]
     },
     {
-        "id": "da3002",
+        "id": "a21ee3c635ce7d8b",
         "type": "directory-action",
-        "name": "List to msg.result",
+        "name": "create directory",
         "dynamic": false,
-        "action": "list",
-        "source": "NODE_RED_EXAMPLE_DIR",
-        "sourceType": "env",
+        "action": "create",
+        "source": "./node-red-examples/directory/action-3/nested",
+        "sourceType": "str",
         "property": "result",
         "propertyType": "msg",
-        "recursive": false,
-        "x": 510,
-        "y": 740,
+        "recursive": true,
+        "x": 440,
+        "y": 120,
         "wires": [
             [
-                "da3003"
+                "6620fdc555a2630f"
             ]
-        ],
-        "z": "da3000"
+        ]
     },
     {
-        "id": "da3003",
+        "id": "6620fdc555a2630f",
+        "type": "directory-action",
+        "name": "list directory",
+        "dynamic": false,
+        "action": "list",
+        "source": "./node-red-examples/directory/action-3",
+        "sourceType": "str",
+        "property": "result",
+        "propertyType": "msg",
+        "recursive": true,
+        "x": 740,
+        "y": 120,
+        "wires": [
+            [
+                "c4cf2aecf3ddb671"
+            ]
+        ]
+    },
+    {
+        "id": "c4cf2aecf3ddb671",
         "type": "debug",
         "name": "msg.result",
         "active": true,
@@ -71,11 +74,59 @@
         "tostatus": false,
         "complete": "result",
         "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 750,
-        "y": 740,
-        "wires": [],
-        "z": "da3000"
+        "x": 1000,
+        "y": 120,
+        "wires": []
+    },
+    {
+        "id": "1b449bec43e84e6b",
+        "type": "inject",
+        "name": "2. Delete example folder",
+        "props": [],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 160,
+        "y": 240,
+        "wires": [
+            [
+                "ac061d79067beedf"
+            ]
+        ]
+    },
+    {
+        "id": "ac061d79067beedf",
+        "type": "directory-action",
+        "name": "delete directory",
+        "dynamic": false,
+        "action": "delete",
+        "source": "./node-red-examples/directory/action-3",
+        "sourceType": "str",
+        "property": "result",
+        "propertyType": "msg",
+        "recursive": true,
+        "x": 440,
+        "y": 240,
+        "wires": [
+            [
+                "a58c97706de9d6e8"
+            ]
+        ]
+    },
+    {
+        "id": "a58c97706de9d6e8",
+        "type": "debug",
+        "name": "msg.result",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "result",
+        "targetType": "msg",
+        "x": 1000,
+        "y": 240,
+        "wires": []
     }
 ]

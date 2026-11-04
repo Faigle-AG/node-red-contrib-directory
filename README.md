@@ -12,6 +12,12 @@ This package was generated from [node-red-contrib-template](https://github.com/F
 
 ## Nodes
 
+## Importable examples
+
+See [examples](examples/README.md) for eight action, transfer and watch flows. Fixtures live under `./node-red-examples/directory`; watcher directories must exist before deploying the watcher. Tests run the shipped wiring with real filesystem operations and watch events in temporary directories.
+
+Editor **Source**, **Destination** and **Target** labels distinguish paths from writable properties; saved field names and output shapes are unchanged.
+
 ### directory-action
 
 Creates, deletes, or lists directories. The recursive option controls parent creation and descendant removal.
@@ -310,6 +316,10 @@ The nodes display runtime status in the Node-RED editor:
 - green dot — operation or event completed
 - grey ring — watcher is listening
 - red dot — error or invalid configuration
+
+## Visual testing
+
+[Playwright visual tests](test/visual/README.md) cover every example and the worker/configuration editor settings. Use `npm run test:visual:install`, then `npm run test:visual:update` to create and review baselines; `npm run test:visual` compares them and `npm run test:visual:ui` opens the interactive runner. These tests use an isolated editor and never deploy the flows. Tests are available in the source checkout, not the published npm package.
 
 ## Notes
 

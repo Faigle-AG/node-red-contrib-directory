@@ -1,28 +1,20 @@
 [
     {
-        "id": "dw2000",
-        "type": "tab",
-        "label": "directory-watch 02 \u00b7 Watch directories",
-        "disabled": true,
-        "info": "**Watch a folder for sub-folder changes**\n\nThe watcher starts **as soon as the tab is deployed** and reports folders added or removed inside the watched folder to `msg.file`. The buttons create and delete one sub-folder.\n\n**Prerequisites:** `@faigle/node-red-contrib-directory`.\n\n**Setup:** before you start Node-RED, set these environment variables to **absolute** paths in a\ndisposable location. A literal `~` or `${...}` is not expanded:\n- `NODE_RED_EXAMPLE_WATCH_DIR`: a disposable folder to watch (it must exist)\n- `NODE_RED_EXAMPLE_WATCH_SUBDIR`: a folder path inside the watched folder\n\nConfigure **all** listed variables before you enable the tab. Each node checks its own paths when the flow reaches it: if one is\nunset, that node reports its path as missing and stops (a watcher reports a start-up error and watches nothing), but earlier steps\nof the same click may already have created, copied or moved folders. Nothing is rolled back.\n\n**Activation:** this tab is disabled. Enable it, deploy, then use the two buttons in order.\n\n**Effects:** Deploying starts the watcher. The buttons create and recursively delete the sub-folder; the delete is not undone.\n\n**Expected result:** `msg.file` with `action` `add` and then `delete`, and `filetype: directory`.\n\n**Cleanup:** the delete button removes the sub-folder; delete the watched folder when you are done.\n\n**Not verified:** Windows paths, real file-system events, and behaviour in the editor."
-    },
-    {
-        "id": "dw2030",
+        "id": "e674f77eb51be8db",
         "type": "comment",
-        "z": "dw2000",
-        "name": "Watch directories (see the tab's description)",
-        "info": "**Watch a folder for sub-folder changes**\n\nThe watcher starts **as soon as the tab is deployed** and reports folders added or removed inside the watched folder to `msg.file`. The buttons create and delete one sub-folder.\n\n**Prerequisites:** `@faigle/node-red-contrib-directory`.\n\n**Setup:** before you start Node-RED, set these environment variables to **absolute** paths in a\ndisposable location. A literal `~` or `${...}` is not expanded:\n- `NODE_RED_EXAMPLE_WATCH_DIR`: a disposable folder to watch (it must exist)\n- `NODE_RED_EXAMPLE_WATCH_SUBDIR`: a folder path inside the watched folder\n\nConfigure **all** listed variables before you enable the tab. Each node checks its own paths when the flow reaches it: if one is\nunset, that node reports its path as missing and stops (a watcher reports a start-up error and watches nothing), but earlier steps\nof the same click may already have created, copied or moved folders. Nothing is rolled back.\n\n**Activation:** this tab is disabled. Enable it, deploy, then use the two buttons in order.\n\n**Effects:** Deploying starts the watcher. The buttons create and recursively delete the sub-folder; the delete is not undone.\n\n**Expected result:** `msg.file` with `action` `add` and then `delete`, and `filetype: directory`.\n\n**Cleanup:** the delete button removes the sub-folder; delete the watched folder when you are done.\n\n**Not verified:** Windows paths, real file-system events, and behaviour in the editor.",
+        "name": "02 Watch directories",
+        "info": "Before deploying the watcher, create the folder ./node-red-examples/directory/watch-2 in Node-RED's working directory. Alternatively click 1. Create watched folder, then redeploy the watcher (disable it, deploy, enable it, deploy). The watcher starts on deploy (read-only) and needs an existing folder. Wait for Listening, then click the other buttons at least two seconds apart. Events appear in the upper Debug node. No additional contrib packages are required. Disable/delete the watcher before removing its root folder.\n\nDeploy, then click the numbered Inject buttons in order. Results appear in Debug. Nothing is written until you click. Paths are relative to Node-RED's working directory; no repository checkout or environment variables are needed. Only use the example folder for disposable data. Writes replace their sample files. Cleanup: remove ./node-red-examples/directory/watch-2 when finished.",
         "x": 220,
         "y": 40,
         "wires": []
     },
     {
-        "id": "dw2001",
+        "id": "c9e07867ef2d352a",
         "type": "directory-watch",
-        "name": "Watch test/data directories",
-        "source": "($d := $env(\"NODE_RED_EXAMPLE_WATCH_DIR\"); $d ? $d : null)",
-        "sourceType": "jsonata",
-        "target": "file",
+        "name": "Watch example directories",
+        "source": "./node-red-examples/directory/watch-2",
+        "sourceType": "str",
+        "target": "watchEvent",
         "targetType": "msg",
         "depth": 0,
         "watchAdd": true,
@@ -35,104 +27,179 @@
         "ignoreInitial": true,
         "ignoredFiles": "",
         "ignoredFilesType": "re",
-        "x": 270,
-        "y": 140,
+        "x": 440,
+        "y": 120,
         "wires": [
             [
-                "dw2002"
+                "5f5ab20720a16b84"
             ]
-        ],
-        "z": "dw2000"
+        ]
     },
     {
-        "id": "dw2002",
+        "id": "5f5ab20720a16b84",
         "type": "debug",
-        "name": "msg.file",
+        "name": "msg.watchEvent",
         "active": true,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
-        "complete": "file",
+        "complete": "watchEvent",
         "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 500,
-        "y": 140,
-        "wires": [],
-        "z": "dw2000"
+        "x": 1000,
+        "y": 120,
+        "wires": []
     },
     {
-        "id": "dw2010",
+        "id": "44617bf31bc3badd",
         "type": "inject",
-        "name": "Create watched directory",
+        "name": "1. Create watched folder",
         "props": [],
         "repeat": "",
         "crontab": "",
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 270,
-        "y": 240,
+        "x": 160,
+        "y": 220,
         "wires": [
             [
-                "dw2011"
+                "8c924185a0a82ec5"
             ]
-        ],
-        "z": "dw2000"
+        ]
     },
     {
-        "id": "dw2011",
+        "id": "8c924185a0a82ec5",
         "type": "directory-action",
-        "name": "Create watched directory",
+        "name": "create directory",
         "dynamic": false,
         "action": "create",
-        "source": "NODE_RED_EXAMPLE_WATCH_SUBDIR",
-        "sourceType": "env",
-        "property": "file.content",
+        "source": "./node-red-examples/directory/watch-2",
+        "sourceType": "str",
+        "property": "result",
         "propertyType": "msg",
-        "recursive": false,
-        "x": 550,
-        "y": 240,
+        "recursive": true,
+        "x": 440,
+        "y": 220,
         "wires": [
-            []
-        ],
-        "z": "dw2000"
+            [
+                "7382d64ccb059b19"
+            ]
+        ]
     },
     {
-        "id": "dw2020",
+        "id": "7382d64ccb059b19",
+        "type": "debug",
+        "name": "msg.result",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "result",
+        "targetType": "msg",
+        "x": 1000,
+        "y": 220,
+        "wires": []
+    },
+    {
+        "id": "b40a69b739c798bf",
         "type": "inject",
-        "name": "Delete watched directory",
+        "name": "2. Create nested folder",
         "props": [],
         "repeat": "",
         "crontab": "",
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 270,
-        "y": 300,
+        "x": 160,
+        "y": 320,
         "wires": [
             [
-                "dw2021"
+                "ed824b7e1f243503"
             ]
-        ],
-        "z": "dw2000"
+        ]
     },
     {
-        "id": "dw2021",
+        "id": "ed824b7e1f243503",
         "type": "directory-action",
-        "name": "Delete watched directory",
+        "name": "create directory",
         "dynamic": false,
-        "action": "delete",
-        "source": "NODE_RED_EXAMPLE_WATCH_SUBDIR",
-        "sourceType": "env",
-        "property": "file.content",
+        "action": "create",
+        "source": "./node-red-examples/directory/watch-2/nested",
+        "sourceType": "str",
+        "property": "result",
         "propertyType": "msg",
         "recursive": true,
-        "x": 550,
-        "y": 300,
+        "x": 440,
+        "y": 320,
         "wires": [
-            []
-        ],
-        "z": "dw2000"
+            [
+                "a71b37158b129175"
+            ]
+        ]
+    },
+    {
+        "id": "a71b37158b129175",
+        "type": "debug",
+        "name": "msg.result",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "result",
+        "targetType": "msg",
+        "x": 1000,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "d0bb38e621bd44f4",
+        "type": "inject",
+        "name": "3. Delete nested folder",
+        "props": [],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 160,
+        "y": 420,
+        "wires": [
+            [
+                "4fea824f55a553a5"
+            ]
+        ]
+    },
+    {
+        "id": "4fea824f55a553a5",
+        "type": "directory-action",
+        "name": "delete directory",
+        "dynamic": false,
+        "action": "delete",
+        "source": "./node-red-examples/directory/watch-2/nested",
+        "sourceType": "str",
+        "property": "result",
+        "propertyType": "msg",
+        "recursive": true,
+        "x": 440,
+        "y": 420,
+        "wires": [
+            [
+                "e6bb68e9a01cbb4f"
+            ]
+        ]
+    },
+    {
+        "id": "e6bb68e9a01cbb4f",
+        "type": "debug",
+        "name": "msg.result",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "result",
+        "targetType": "msg",
+        "x": 1000,
+        "y": 420,
+        "wires": []
     }
 ]

@@ -33,7 +33,10 @@
                 },
             },
             sourceType: { value: 'str' },
-            property: { value: 'file.content' },
+            property: {
+                value: 'file.content',
+                validate: RED.validators.typedInput('propertyType'),
+            },
             propertyType: { value: 'msg' },
             recursive: { value: true },
         },
@@ -75,12 +78,12 @@
             $('#node-input-action').on('change', function () {
                 if ($(this).val() === 'create')
                     $('#row-create-parent label').html(
-                        '<i class="fa fa-plus"></i> Create parent folder',
+                        '<i class="fa fa-plus"></i> Create parent folders',
                     );
 
                 if ($(this).val() === 'delete')
                     $('#row-create-parent label').html(
-                        '<i class="fa fa-trash"></i> Delete recursive inner folders',
+                        '<i class="fa fa-trash"></i> Delete recursively',
                     );
 
                 if (
@@ -121,7 +124,7 @@
             <input type="checkbox" id="node-input-dynamic" />
             <label for="node-input-dynamic">
                 <i class="fa fa-usb"></i>
-                Load from msg.file
+                Load configuration from msg.file
             </label>
         </div>
 
@@ -157,7 +160,7 @@
             <div class="form-row" id="row-source">
                 <label for="node-input-source">
                     <i class="fa fa-folder-open"></i>
-                    Source Path
+                    Source path
                 </label>
                 <input type="text" id="node-input-source" placeholder="Path to directory" />
                 <input type="hidden" id="node-input-sourceType" />
@@ -175,7 +178,7 @@
         <div class="form-row">
             <label for="node-input-property">
                 <i class="fa fa-arrow-right"></i>
-                <span>Output to</span>
+                <span>Target</span>
             </label>
             <input type="text" id="node-input-property" />
             <input type="hidden" id="node-input-propertyType" />

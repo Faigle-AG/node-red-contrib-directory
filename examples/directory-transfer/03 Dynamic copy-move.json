@@ -1,66 +1,22 @@
 [
     {
-        "id": "dt3000",
-        "type": "tab",
-        "label": "directory-transfer 03 \u00b7 Dynamic copy-move",
-        "disabled": true,
-        "info": "**Copy and move per message**\n\nTwo setup buttons create the sources; with **Load from msg.file**, the copy and move messages name their own paths.\n\n**Prerequisites:** `@faigle/node-red-contrib-directory`.\n\n**Setup:** before you start Node-RED, set these environment variables to **absolute** paths in a\ndisposable location. A literal `~` or `${...}` is not expanded:\n- `NODE_RED_EXAMPLE_DIR_SOURCE`: a disposable folder path to create and copy from\n- `NODE_RED_EXAMPLE_DIR_COPY`: a disposable folder path for the copy\n- `NODE_RED_EXAMPLE_DIR_MOVE_SOURCE`: a disposable folder path to create and move from\n- `NODE_RED_EXAMPLE_DIR_MOVED`: a disposable folder path the folder is moved to\n\nConfigure **all** listed variables before you enable the tab. Each node checks its own paths when the flow reaches it: if one is\nunset, that node reports its path as missing and stops (a watcher reports a start-up error and watches nothing), but earlier steps\nof the same click may already have created, copied or moved folders. Nothing is rolled back.\n\n**Activation:** this tab is disabled. Enable it, deploy, then click **Setup source for copy**, **Dynamic copy**, **Setup source for move** and **Dynamic move** in this order.\n\n**Effects:** Creates the sources, the copy and the moved folder. Deploying does nothing until you click.\n\n**Expected result:** `msg.file` after the copy and after the move.\n\n**Cleanup:** delete the four folders.\n\n**Not verified:** Windows paths, real file-system events, and behaviour in the editor."
-    },
-    {
-        "id": "dt3012",
+        "id": "41e601f9fbcb8c1f",
         "type": "comment",
-        "z": "dt3000",
-        "name": "Dynamic copy-move (see the tab's description)",
-        "info": "**Copy and move per message**\n\nTwo setup buttons create the sources; with **Load from msg.file**, the copy and move messages name their own paths.\n\n**Prerequisites:** `@faigle/node-red-contrib-directory`.\n\n**Setup:** before you start Node-RED, set these environment variables to **absolute** paths in a\ndisposable location. A literal `~` or `${...}` is not expanded:\n- `NODE_RED_EXAMPLE_DIR_SOURCE`: a disposable folder path to create and copy from\n- `NODE_RED_EXAMPLE_DIR_COPY`: a disposable folder path for the copy\n- `NODE_RED_EXAMPLE_DIR_MOVE_SOURCE`: a disposable folder path to create and move from\n- `NODE_RED_EXAMPLE_DIR_MOVED`: a disposable folder path the folder is moved to\n\nConfigure **all** listed variables before you enable the tab. Each node checks its own paths when the flow reaches it: if one is\nunset, that node reports its path as missing and stops (a watcher reports a start-up error and watches nothing), but earlier steps\nof the same click may already have created, copied or moved folders. Nothing is rolled back.\n\n**Activation:** this tab is disabled. Enable it, deploy, then click **Setup source for copy**, **Dynamic copy**, **Setup source for move** and **Dynamic move** in this order.\n\n**Effects:** Creates the sources, the copy and the moved folder. Deploying does nothing until you click.\n\n**Expected result:** `msg.file` after the copy and after the move.\n\n**Cleanup:** delete the four folders.\n\n**Not verified:** Windows paths, real file-system events, and behaviour in the editor.",
+        "name": "03 Dynamic copy-move",
+        "info": "Creates source/nested so the copied or moved directory has visible contents. Run cleanup before repeating a move (a non-empty destination cannot be replaced).\n\nDeploy, then click the numbered Inject buttons in order. Results appear in Debug. Nothing is written until you click. Paths are relative to Node-RED's working directory; no repository checkout or environment variables are needed. Only use the example folder for disposable data. Writes replace their sample files. Cleanup: remove ./node-red-examples/directory/transfer-3 when finished.",
         "x": 220,
         "y": 40,
         "wires": []
     },
     {
-        "id": "dt3001",
+        "id": "a42e7b9c1f2a86f8",
         "type": "inject",
-        "name": "Setup source for copy",
-        "props": [],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 240,
-        "y": 1100,
-        "wires": [
-            [
-                "dt3002"
-            ]
-        ],
-        "z": "dt3000"
-    },
-    {
-        "id": "dt3002",
-        "type": "directory-action",
-        "name": "Create copy source",
-        "dynamic": false,
-        "action": "create",
-        "source": "NODE_RED_EXAMPLE_DIR_SOURCE",
-        "sourceType": "env",
-        "property": "file.content",
-        "propertyType": "msg",
-        "x": 470,
-        "y": 1100,
-        "wires": [
-            []
-        ],
-        "z": "dt3000"
-    },
-    {
-        "id": "dt3004",
-        "type": "inject",
-        "name": "Dynamic copy",
+        "name": "1. Create source and copy",
         "props": [
             {
                 "p": "file",
-                "v": "{\"action\": \"copy\", \"source\": $env(\"NODE_RED_EXAMPLE_DIR_SOURCE\"), \"destination\": $env(\"NODE_RED_EXAMPLE_DIR_COPY\"), \"recursive\": true}",
-                "vt": "jsonata"
+                "v": "{\"action\":\"copy\",\"source\":\"./node-red-examples/directory/transfer-3/source\",\"destination\":\"./node-red-examples/directory/transfer-3/copy\",\"recursive\":true}",
+                "vt": "json"
             }
         ],
         "repeat": "",
@@ -68,110 +24,172 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 730,
-        "y": 1100,
+        "x": 160,
+        "y": 120,
         "wires": [
             [
-                "dt3006"
+                "9d6273459b7b9065"
             ]
-        ],
-        "z": "dt3000"
+        ]
     },
     {
-        "id": "dt3007",
-        "type": "inject",
-        "name": "Setup source for move",
-        "props": [],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 240,
-        "y": 1160,
-        "wires": [
-            [
-                "dt3008"
-            ]
-        ],
-        "z": "dt3000"
-    },
-    {
-        "id": "dt3008",
+        "id": "9d6273459b7b9065",
         "type": "directory-action",
-        "name": "Create move source",
+        "name": "create directory",
         "dynamic": false,
         "action": "create",
-        "source": "NODE_RED_EXAMPLE_DIR_MOVE_SOURCE",
-        "sourceType": "env",
-        "property": "file.content",
-        "propertyType": "msg",
-        "x": 480,
-        "y": 1160,
-        "wires": [
-            []
-        ],
-        "z": "dt3000"
-    },
-    {
-        "id": "dt3010",
-        "type": "inject",
-        "name": "Dynamic move",
-        "props": [
-            {
-                "p": "file",
-                "v": "{\"action\": \"move\", \"source\": $env(\"NODE_RED_EXAMPLE_DIR_MOVE_SOURCE\"), \"destination\": $env(\"NODE_RED_EXAMPLE_DIR_MOVED\"), \"recursive\": true}",
-                "vt": "jsonata"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 740,
-        "y": 1160,
-        "wires": [
-            [
-                "dt3006"
-            ]
-        ],
-        "z": "dt3000"
-    },
-    {
-        "id": "dt3006",
-        "type": "directory-transfer",
-        "name": "Dynamic directory transfer",
-        "dynamic": true,
-        "action": "move",
-        "source": "",
+        "source": "./node-red-examples/directory/transfer-3/source/nested",
         "sourceType": "str",
-        "destination": "",
-        "destinationType": "str",
-        "x": 1030,
-        "y": 1140,
+        "property": "result",
+        "propertyType": "msg",
+        "recursive": true,
+        "x": 440,
+        "y": 120,
         "wires": [
             [
-                "dt3011"
+                "06791517810b9377"
             ]
-        ],
-        "z": "dt3000"
+        ]
     },
     {
-        "id": "dt3011",
+        "id": "06791517810b9377",
+        "type": "directory-transfer",
+        "name": "Copy directory",
+        "dynamic": true,
+        "action": "copy",
+        "source": "./node-red-examples/directory/transfer-3/source",
+        "sourceType": "str",
+        "destination": "./node-red-examples/directory/transfer-3/copy",
+        "destinationType": "str",
+        "recursive": true,
+        "x": 740,
+        "y": 120,
+        "wires": [
+            [
+                "96727c6d8f3092da"
+            ]
+        ]
+    },
+    {
+        "id": "96727c6d8f3092da",
         "type": "debug",
-        "name": "Transfer result",
+        "name": "msg.file",
         "active": true,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
         "complete": "file",
         "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 1280,
-        "y": 1140,
-        "wires": [],
-        "z": "dt3000"
+        "x": 1000,
+        "y": 120,
+        "wires": []
+    },
+    {
+        "id": "49d8e445c5ceca87",
+        "type": "inject",
+        "name": "2. Move the copy",
+        "props": [
+            {
+                "p": "file",
+                "v": "{\"action\":\"move\",\"source\":\"./node-red-examples/directory/transfer-3/copy\",\"destination\":\"./node-red-examples/directory/transfer-3/moved\",\"recursive\":true}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 160,
+        "y": 220,
+        "wires": [
+            [
+                "56977d8f5e2b78a1"
+            ]
+        ]
+    },
+    {
+        "id": "56977d8f5e2b78a1",
+        "type": "directory-transfer",
+        "name": "Move from msg.file",
+        "dynamic": true,
+        "action": "copy",
+        "source": "",
+        "sourceType": "str",
+        "destination": "",
+        "destinationType": "str",
+        "recursive": true,
+        "x": 740,
+        "y": 220,
+        "wires": [
+            [
+                "41528287c3180bcb"
+            ]
+        ]
+    },
+    {
+        "id": "41528287c3180bcb",
+        "type": "debug",
+        "name": "msg.file",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "file",
+        "targetType": "msg",
+        "x": 1000,
+        "y": 220,
+        "wires": []
+    },
+    {
+        "id": "58865582e5b53f86",
+        "type": "inject",
+        "name": "3. Cleanup",
+        "props": [],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 160,
+        "y": 320,
+        "wires": [
+            [
+                "da0460853afa2d7e"
+            ]
+        ]
+    },
+    {
+        "id": "da0460853afa2d7e",
+        "type": "directory-action",
+        "name": "delete directory",
+        "dynamic": false,
+        "action": "delete",
+        "source": "./node-red-examples/directory/transfer-3",
+        "sourceType": "str",
+        "property": "result",
+        "propertyType": "msg",
+        "recursive": true,
+        "x": 440,
+        "y": 320,
+        "wires": [
+            [
+                "98cd692f385c481d"
+            ]
+        ]
+    },
+    {
+        "id": "98cd692f385c481d",
+        "type": "debug",
+        "name": "msg.result",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "result",
+        "targetType": "msg",
+        "x": 1000,
+        "y": 320,
+        "wires": []
     }
 ]

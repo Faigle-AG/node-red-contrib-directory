@@ -414,6 +414,17 @@ describe('close during in-flight work (2.8)', function () {
                 assert.deepEqual(seen.statuses, []);
             });
 
+            it('a late ready event does not change status after close', async function () {
+                await load(directoryWatchNode, flow(root));
+                const n1 = helper.getNode('n1');
+                closing.resolve();
+                await n1.close();
+                const seen = observe(n1);
+                watcher.emit('ready');
+                await settle();
+                assert.deepEqual(seen.statuses, []);
+            });
+
             it('a watcher error after close reports no status or error', async function () {
                 await load(directoryWatchNode, flow(root));
                 const n1 = helper.getNode('n1');

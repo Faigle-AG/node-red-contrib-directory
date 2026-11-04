@@ -1,27 +1,19 @@
 [
     {
-        "id": "dw1000",
-        "type": "tab",
-        "label": "directory-watch 01 \u00b7 Watch files with custom output",
-        "disabled": true,
-        "info": "**Watch a folder for file changes**\n\nThe watcher starts **as soon as the tab is deployed** (no button needed) and reports file events to `msg.watchEvent`. The buttons create, append to and delete a file inside the watched folder.\n\n**Prerequisites:** `@faigle/node-red-contrib-directory` and, for the buttons, `@faigle/node-red-contrib-file` (its file-write and file-transfer nodes).\n\n**Setup:** before you start Node-RED, set these environment variables to **absolute** paths in a\ndisposable location. A literal `~` or `${...}` is not expanded:\n- `NODE_RED_EXAMPLE_WATCH_DIR`: a disposable folder to watch (it must exist)\n- `NODE_RED_EXAMPLE_WATCH_FILE`: a file path inside the watched folder\n\nConfigure **all** listed variables before you enable the tab. Each node checks its own paths when the flow reaches it: if one is\nunset, that node reports its path as missing and stops (a watcher reports a start-up error and watches nothing), but earlier steps\nof the same click may already have created, copied or moved folders. Nothing is rolled back.\n\n**Activation:** this tab is disabled. Enable it, deploy, then use the three buttons in order.\n\n**Effects:** Deploying starts the watcher. The buttons create, change and delete the watched file; the delete is not undone.\n\n**Expected result:** `msg.watchEvent` with `action` `add`, `change` and `delete` and `filetype: file`.\n\n**Cleanup:** the delete button removes the file; delete the watched folder when you are done.\n\n**Not verified:** Windows paths, real file-system events, and behaviour in the editor."
-    },
-    {
-        "id": "dw1040",
+        "id": "9dad103d5eb5f5ab",
         "type": "comment",
-        "z": "dw1000",
-        "name": "Watch files with custom output (see the tab's description)",
-        "info": "**Watch a folder for file changes**\n\nThe watcher starts **as soon as the tab is deployed** (no button needed) and reports file events to `msg.watchEvent`. The buttons create, append to and delete a file inside the watched folder.\n\n**Prerequisites:** `@faigle/node-red-contrib-directory` and, for the buttons, `@faigle/node-red-contrib-file` (its file-write and file-transfer nodes).\n\n**Setup:** before you start Node-RED, set these environment variables to **absolute** paths in a\ndisposable location. A literal `~` or `${...}` is not expanded:\n- `NODE_RED_EXAMPLE_WATCH_DIR`: a disposable folder to watch (it must exist)\n- `NODE_RED_EXAMPLE_WATCH_FILE`: a file path inside the watched folder\n\nConfigure **all** listed variables before you enable the tab. Each node checks its own paths when the flow reaches it: if one is\nunset, that node reports its path as missing and stops (a watcher reports a start-up error and watches nothing), but earlier steps\nof the same click may already have created, copied or moved folders. Nothing is rolled back.\n\n**Activation:** this tab is disabled. Enable it, deploy, then use the three buttons in order.\n\n**Effects:** Deploying starts the watcher. The buttons create, change and delete the watched file; the delete is not undone.\n\n**Expected result:** `msg.watchEvent` with `action` `add`, `change` and `delete` and `filetype: file`.\n\n**Cleanup:** the delete button removes the file; delete the watched folder when you are done.\n\n**Not verified:** Windows paths, real file-system events, and behaviour in the editor.",
+        "name": "01 Watch files with custom output",
+        "info": "Before deploying the watcher, create the folder ./node-red-examples/directory/watch-1 in Node-RED's working directory. Alternatively click 1. Create watched folder, then redeploy the watcher (disable it, deploy, enable it, deploy). The watcher starts on deploy (read-only) and needs an existing folder. Wait for Listening, then click the other buttons at least two seconds apart. Events appear in the upper Debug node. No additional contrib packages are required. Disable/delete the watcher before removing its root folder.\n\nDeploy, then click the numbered Inject buttons in order. Results appear in Debug. Nothing is written until you click. Paths are relative to Node-RED's working directory; no repository checkout or environment variables are needed. Only use the example folder for disposable data. Writes replace their sample files. Cleanup: remove ./node-red-examples/directory/watch-1 when finished.",
         "x": 220,
         "y": 40,
         "wires": []
     },
     {
-        "id": "dw1001",
+        "id": "a5777f416e7e76d1",
         "type": "directory-watch",
-        "name": "Watch test/data files",
-        "source": "($d := $env(\"NODE_RED_EXAMPLE_WATCH_DIR\"); $d ? $d : null)",
-        "sourceType": "jsonata",
+        "name": "Watch example files",
+        "source": "./node-red-examples/directory/watch-1",
+        "sourceType": "str",
         "target": "watchEvent",
         "targetType": "msg",
         "depth": 0,
@@ -35,17 +27,16 @@
         "ignoreInitial": true,
         "ignoredFiles": "",
         "ignoredFilesType": "re",
-        "x": 230,
-        "y": 100,
+        "x": 440,
+        "y": 120,
         "wires": [
             [
-                "dw1002"
+                "acb28c19c223d02c"
             ]
-        ],
-        "z": "dw1000"
+        ]
     },
     {
-        "id": "dw1002",
+        "id": "acb28c19c223d02c",
         "type": "debug",
         "name": "msg.watchEvent",
         "active": true,
@@ -54,134 +45,227 @@
         "tostatus": false,
         "complete": "watchEvent",
         "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 480,
-        "y": 100,
-        "wires": [],
-        "z": "dw1000"
+        "x": 1000,
+        "y": 120,
+        "wires": []
     },
     {
-        "id": "dw1010",
+        "id": "8fbdc9e0cbe7a6b1",
         "type": "inject",
-        "name": "Create / overwrite watched file",
-        "props": [
-            {
-                "p": "payload"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "Created by directory-watch example",
-        "payloadType": "str",
-        "x": 260,
-        "y": 180,
-        "wires": [
-            [
-                "dw1011"
-            ]
-        ],
-        "z": "dw1000"
-    },
-    {
-        "id": "dw1011",
-        "type": "file-write",
-        "name": "Write watched file",
-        "dynamic": false,
-        "action": "write",
-        "target": "NODE_RED_EXAMPLE_WATCH_FILE",
-        "targetType": "env",
-        "data": "payload",
-        "dataType": "msg",
-        "createDir": true,
-        "x": 550,
-        "y": 180,
-        "wires": [
-            []
-        ],
-        "z": "dw1000"
-    },
-    {
-        "id": "dw1020",
-        "type": "inject",
-        "name": "Append watched file",
-        "props": [
-            {
-                "p": "payload"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "Changed by directory-watch example",
-        "payloadType": "str",
-        "x": 230,
-        "y": 240,
-        "wires": [
-            [
-                "dw1021"
-            ]
-        ],
-        "z": "dw1000"
-    },
-    {
-        "id": "dw1021",
-        "type": "file-write",
-        "name": "Append watched file",
-        "dynamic": false,
-        "action": "append",
-        "target": "NODE_RED_EXAMPLE_WATCH_FILE",
-        "targetType": "env",
-        "data": "payload",
-        "dataType": "msg",
-        "createDir": true,
-        "x": 540,
-        "y": 240,
-        "wires": [
-            []
-        ],
-        "z": "dw1000"
-    },
-    {
-        "id": "dw1030",
-        "type": "inject",
-        "name": "Delete watched file",
+        "name": "1. Create watched folder",
         "props": [],
         "repeat": "",
         "crontab": "",
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 230,
-        "y": 300,
+        "x": 160,
+        "y": 220,
         "wires": [
             [
-                "dw1031"
+                "11abe9f079184942"
             ]
-        ],
-        "z": "dw1000"
+        ]
     },
     {
-        "id": "dw1031",
-        "type": "file-transfer",
-        "name": "Delete watched file",
+        "id": "11abe9f079184942",
+        "type": "directory-action",
+        "name": "create directory",
         "dynamic": false,
-        "action": "delete",
-        "source": "NODE_RED_EXAMPLE_WATCH_FILE",
-        "sourceType": "env",
-        "destination": "",
-        "destinationType": "str",
-        "createDir": false,
-        "x": 550,
-        "y": 300,
+        "action": "create",
+        "source": "./node-red-examples/directory/watch-1",
+        "sourceType": "str",
+        "property": "result",
+        "propertyType": "msg",
+        "recursive": true,
+        "x": 440,
+        "y": 220,
         "wires": [
-            []
+            [
+                "d5dc824beacdca33"
+            ]
+        ]
+    },
+    {
+        "id": "d5dc824beacdca33",
+        "type": "debug",
+        "name": "msg.result",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "result",
+        "targetType": "msg",
+        "x": 1000,
+        "y": 220,
+        "wires": []
+    },
+    {
+        "id": "85b17c49a653e4f9",
+        "type": "inject",
+        "name": "2. Write file",
+        "props": [
+            {
+                "p": "payload",
+                "v": "Example line\n",
+                "vt": "str"
+            }
         ],
-        "z": "dw1000"
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 160,
+        "y": 320,
+        "wires": [
+            [
+                "f57deda52ad61a16"
+            ]
+        ]
+    },
+    {
+        "id": "f57deda52ad61a16",
+        "type": "file",
+        "name": "Write watched file",
+        "filename": "./node-red-examples/directory/watch-1/sample.txt",
+        "filenameType": "str",
+        "appendNewline": false,
+        "createDir": true,
+        "overwriteFile": "true",
+        "encoding": "utf8",
+        "x": 440,
+        "y": 320,
+        "wires": [
+            [
+                "3c581a9890016583"
+            ]
+        ]
+    },
+    {
+        "id": "3c581a9890016583",
+        "type": "debug",
+        "name": "Complete message",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "msg",
+        "x": 1000,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "710dd38a8aec8a7c",
+        "type": "inject",
+        "name": "3. Append file",
+        "props": [
+            {
+                "p": "payload",
+                "v": "Example line\n",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 160,
+        "y": 420,
+        "wires": [
+            [
+                "d5deb73f2d0301fe"
+            ]
+        ]
+    },
+    {
+        "id": "d5deb73f2d0301fe",
+        "type": "file",
+        "name": "Append watched file",
+        "filename": "./node-red-examples/directory/watch-1/sample.txt",
+        "filenameType": "str",
+        "appendNewline": false,
+        "createDir": true,
+        "overwriteFile": "false",
+        "encoding": "utf8",
+        "x": 440,
+        "y": 420,
+        "wires": [
+            [
+                "b609b8826ba38975"
+            ]
+        ]
+    },
+    {
+        "id": "b609b8826ba38975",
+        "type": "debug",
+        "name": "Complete message",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "msg",
+        "x": 1000,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "d94ecfaddb5951a6",
+        "type": "inject",
+        "name": "4. Delete file",
+        "props": [
+            {
+                "p": "payload",
+                "v": "Example line\n",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 160,
+        "y": 520,
+        "wires": [
+            [
+                "4330f5ba911cbd86"
+            ]
+        ]
+    },
+    {
+        "id": "4330f5ba911cbd86",
+        "type": "file",
+        "name": "Delete watched file",
+        "filename": "./node-red-examples/directory/watch-1/sample.txt",
+        "filenameType": "str",
+        "appendNewline": false,
+        "createDir": true,
+        "overwriteFile": "delete",
+        "encoding": "utf8",
+        "x": 440,
+        "y": 520,
+        "wires": [
+            [
+                "50d7c2d7f1eb27a9"
+            ]
+        ]
+    },
+    {
+        "id": "50d7c2d7f1eb27a9",
+        "type": "debug",
+        "name": "Complete message",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "msg",
+        "x": 1000,
+        "y": 520,
+        "wires": []
     }
 ]

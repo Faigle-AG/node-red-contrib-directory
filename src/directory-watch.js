@@ -94,7 +94,9 @@ module.exports = function (RED) {
 
             function createMsg(filename, stats, eventType, fileType) {
                 node.status.succeeded(`${eventType} ${fileType} ${path.basename(filename)}`, {
-                    next: () => node.status.waiting('Listening...'),
+                    next: () => {
+                        if (!stopped) node.status.waiting('Listening...');
+                    },
                 });
 
                 const parsed = path.parse(filename);
@@ -148,7 +150,9 @@ module.exports = function (RED) {
                     });
             }
 
-            watcher.on('ready', () => node.status.waiting('Listening...'));
+            watcher.on('ready', () => {
+                if (!stopped) node.status.waiting('Listening...');
+            });
 
             watcher.on('error', (err) => {
                 if (stopped) return;
