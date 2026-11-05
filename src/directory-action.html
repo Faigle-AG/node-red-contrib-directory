@@ -39,6 +39,15 @@
             },
             propertyType: { value: 'msg' },
             recursive: { value: true },
+            baseDir: { value: '' },
+            maxEntries: {
+                value: 100000,
+                validate: function (v) {
+                    var n = Number(v);
+                    return String(v).trim() !== '' && Number.isInteger(n) && n >= 0;
+                },
+            },
+            allowUnc: { value: false },
         },
 
         inputs: 1,
@@ -175,6 +184,48 @@
             </div>
         </fieldset>
 
+        <fieldset class="node-red-fieldset">
+            <legend>Limits and access</legend>
+
+            <div class="form-row">
+                <label for="node-input-baseDir">
+                    <i class="fa fa-lock"></i>
+                    Base directory
+                </label>
+                <input
+                    type="text"
+                    id="node-input-baseDir"
+                    placeholder="Empty: any path the Node-RED user can access"
+                />
+            </div>
+
+            <div class="form-tips" id="directory-action-path-warning">
+                <b>Warning:</b>
+                With
+                <b>Load from msg.file</b>
+                enabled, or a Source path typed msg or JSONata, the message can name any directory
+                the Node-RED user can access, including its user directory. Set
+                <b>Base directory</b>
+                to keep every path inside one folder.
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-maxEntries">
+                    <i class="fa fa-list-ol"></i>
+                    Max entries
+                </label>
+                <input type="number" id="node-input-maxEntries" min="0" step="1" />
+            </div>
+
+            <div class="form-row flex-checkbox-row">
+                <input type="checkbox" id="node-input-allowUnc" />
+                <label for="node-input-allowUnc">
+                    <i class="fa fa-globe"></i>
+                    Allow Windows network paths (\\server\share)
+                </label>
+            </div>
+        </fieldset>
+
         <div class="form-row">
             <label for="node-input-property">
                 <i class="fa fa-arrow-right"></i>
@@ -212,6 +263,19 @@ A node to create, delete, or list the contents of directories on the file system
   - **Create**: creates missing parent directories when enabled.
   - **Delete**: removes contained files and subdirectories when enabled.
   - **List Contents**: not used.
+
+- **Base directory** _string_ \
+  Optional. When set, relative paths are resolved against it and every path must stay inside it, also after symbolic links are resolved. Paths outside fail with `PATH_OUTSIDE_BASE` before anything is touched. Empty means no restriction.
+
+- **Max entries** _number_ \
+  Default `100000`. List Contents fails with `TOO_MANY_ENTRIES` when the directory has more names; a recursive Delete counts the whole tree first and removes nothing when it is larger. `0` means no limit.
+
+- **Allow Windows network paths** _boolean_ \
+  Windows only. UNC paths (`\\server\share`) are refused with `UNC_PATH_NOT_ALLOWED` unless this is enabled. Device paths (`\\?\`, `\\.\`, `NUL`, `COM1`, …) are always refused.
+
+> **Warning:** With **Load from msg.file**, or a Source path typed `msg` or JSONata, the message can name any directory the Node-RED user can access. Paths are not sandboxed unless **Base directory** is set; never pass untrusted paths without it.
+
+Delete always refuses the filesystem root, the home directory, the working directory, the Node-RED user directory and any directory that contains one of them (`PROTECTED_PATH`).
 
 ---
 
@@ -266,6 +330,10 @@ A node to create, delete, or list the contents of directories on the file system
 Failures go to Catch nodes as `msg.error`, with `msg.error.code` when available; nothing is sent on the output.
 
 - `DIRECTORY_PATH_MISSING`, `ACTION_MISSING`, `INVALID_ACTION`: incomplete or invalid request. The status shows the message.
+- `PATH_OUTSIDE_BASE`, `BASE_DIR_INVALID`: the path leaves the **Base directory**, or the base directory does not exist.
+- `PROTECTED_PATH`: delete of a protected directory (see above).
+- `TOO_MANY_ENTRIES`: more entries than **Max entries**; nothing was changed.
+- `UNC_PATH_NOT_ALLOWED`, `DEVICE_PATH_NOT_ALLOWED`: Windows network or device path.
 - Native filesystem codes, for example `ENOENT` when listing a missing directory, or `ENOTEMPTY` when deleting a non-empty directory without **Recursive**.
 
 Deleting a path that does not exist succeeds.

@@ -42,6 +42,16 @@ For `list`, the configured output property receives a metadata object with a `co
 
 For `create` and `delete`, the configured output property is set to `true` on success and metadata is merged into `msg.file`. See the storage protocol below for output defaults and error behavior.
 
+Options under **Limits and access** (also used with **Load from msg.file**; msg cannot change them):
+
+| Option                                       | Default | Effect                                                                                                                                                                                                                                                |
+| -------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Base directory** (`baseDir`)               | empty   | Empty: no restriction. Set: relative paths resolve against it, and every path must stay inside it, lexically and after `realpath` of the path (or of its nearest existing parent). Anything else fails with `PATH_OUTSIDE_BASE` before it is touched. |
+| **Max entries** (`maxEntries`)               | 100000  | List fails with `TOO_MANY_ENTRIES` when the directory has more names. A recursive delete counts the tree first and removes nothing when it has more entries. `0` means no limit.                                                                      |
+| **Allow Windows network paths** (`allowUnc`) | off     | Windows only: UNC paths (`\\server\share`, `//server/share`) fail with `UNC_PATH_NOT_ALLOWED` unless enabled. Device paths (`\\?\`, `\\.\`, `NUL`, `COM1`, …) always fail with `DEVICE_PATH_NOT_ALLOWED`.                                             |
+
+A delete always refuses the filesystem or drive root, the home directory, the working directory (`.`), the Node-RED user directory and every directory that contains one of them (`PROTECTED_PATH`), also through `..` segments and symbolic links.
+
 ---
 
 ### directory-transfer
@@ -93,6 +103,8 @@ msg.file = {
 ```
 
 > Use `directory-action` to delete directories; directory-transfer has no delete action.
+
+directory-transfer has the same **Limits and access** options as directory-action. With a **Base directory**, both source and destination must stay inside it. **Max entries** applies to the source tree of a recursive copy, including the copy step of a cross-device move; nothing is copied when the tree is larger. A move refuses the same protected directories as a delete.
 
 ---
 
@@ -181,6 +193,16 @@ Default:
 ### On start ignore files in folder
 
 When enabled, existing files are ignored when the watcher starts.
+
+### Follow symlinks
+
+Off by default. A symbolic link inside the watched folder, to a file or to a directory, is then reported as one entry with `filetype: 'file'` (it is emitted under **Files**, not **Directories**) and with the stats of the link itself (`msg.file.stats.isSymbolicLink()` is `true`); delete events of links also report `file`, with `stats: null`. The watcher does not descend into a linked directory, and changes to the content behind a link are not reported, only changes to the link itself. A watched folder that is itself a symlink to a directory is still watched, with event paths under the configured path. Downstream nodes that read `msg.file.path` still follow the link, so check `stats.isSymbolicLink()` when the folder is writable by others.
+
+> **Warning:** With **Follow symlinks** and **Depth** 1 or more, anyone who can create a symlink in the watched folder can make the node report and watch files outside it, and a link to a parent folder multiplies the watched tree.
+
+### Use polling and Poll interval
+
+Polling stays on by default, as before: it also works on network shares and container bind mounts, where native file events are often missing. It costs a `stat` per watched entry every **Poll interval** milliseconds (default `100`; binary files at least every 1000 ms), so CPU and I/O grow with the number of entries. On local disks, turn polling off to use native events, or raise the interval.
 
 ## Storage Message Protocol (msg.file)
 
@@ -295,7 +317,15 @@ Input errors use Node-RED's error/Catch mechanism and do not produce normal succ
 | Permission failure                                                 | Native error such as `EACCES` or `EPERM`                                                                                                                                                                                   |
 | Configured output/context write fails                              | Error; create/delete may already have completed                                                                                                                                                                            |
 
-Paths use host filesystem rules, including absolute/relative paths and dot segments. They are **not sandboxed**; recursive deletion is destructive within the runtime account's permissions. Validate untrusted inputs, restrict permissions and account for links when designing access restrictions. Path normalization alone does not enforce a containment boundary.
+Paths use host filesystem rules, including absolute/relative paths and dot segments. Without a **Base directory** they are **not sandboxed**: with **Load from msg.file**, or a path typed `msg` or JSONata, the message can create, list, copy, move and recursively delete any directory the runtime account can access, including the Node-RED user directory with `flows_cred.json`. Set **Base directory** whenever paths come from untrusted data. Inside the base directory, a symlink that leads out of it is refused; a race in which someone replaces a checked directory with a symlink between the check and the operation is not prevented, so do not give untrusted parties write access to the base directory itself.
+
+| Condition                                              | Result                                                                                      |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Path outside the **Base directory** (also via symlink) | `PATH_OUTSIDE_BASE`; nothing is touched                                                     |
+| **Base directory** missing or unreadable               | `BASE_DIR_INVALID`                                                                          |
+| Delete or move of a protected directory                | `PROTECTED_PATH`: root, home, working directory, Node-RED user directory or a parent of one |
+| More entries than **Max entries**                      | `TOO_MANY_ENTRIES`; nothing is listed, deleted or copied                                    |
+| Windows UNC / device path                              | `UNC_PATH_NOT_ALLOWED` / `DEVICE_PATH_NOT_ALLOWED`                                          |
 
 Directory copies/deletes and cross-device moves can partially complete. Move can fall back to recursive copy followed by source deletion. Failures do not roll back the destination or restore deleted entries. Avoid concurrent mutations of the same tree and inspect partial results before retrying.
 
@@ -303,11 +333,24 @@ Directory copies/deletes and cross-device moves can partially complete. Move can
 
 If directory-action or directory-transfer closes while resolving configured paths, it starts no filesystem operation after those reads settle. In-flight input continuations then finish quietly, without a new output message, status update or error report. Directory-action also suppresses late output-write results and errors. Pending property/context operations are not cancelled; an already-started output write may still change its target.
 
-Directory mutations use synchronous filesystem calls. A sequence already running cannot be interrupted by a later close event, and its effects are not rolled back. This includes directory-transfer's copy/delete fallback for a cross-device move; it is distinct from the asynchronous local file-transfer fallback.
+Directory operations use asynchronous filesystem calls, so a large tree no longer blocks other flows and the editor. After close, no further step starts: a list stops reading, a counted delete or copy does not start, and a cross-device move does not remove its source once its copy finished. A single `cp` or `rm` already running is not interrupted, and its effects are not rolled back.
 
 If directory-watch closes while its startup source evaluation is pending, the eventual success or failure starts no watcher and produces no late status, error or event. This does not cancel the context read itself, and close need not wait for that read when no watcher exists yet.
 
 Directory-watch waits for Chokidar's close promise to settle; if it rejects, the node warns and completes close. Event output writes already in progress are not cancelled, but their late results or errors produce no further event output or status. Late file/error callbacks are ignored defensively; Chokidar's normal close path already removes its listeners. This does not promise durable delivery of events pending at shutdown.
+
+## Security changes
+
+Behavior changes from the 2026-11-04 security fixes, each with a migration hint:
+
+- **Delete and move refuse protected directories** (filesystem/drive root, home, working directory `.`, Node-RED user directory and their parents) with `PROTECTED_PATH`. Migration: delete or move a subdirectory instead; there is no opt-out.
+- **Max entries (default 100000)** limits list results and the trees of recursive delete and copy (`TOO_MANY_ENTRIES`, nothing changed). Migration: raise **Max entries**, or set `0` for no limit.
+- **directory-watch no longer follows symlinks inside the watched folder** by default: a link to a file or directory is reported as one `file` entry with link stats, nothing below a linked directory is reported, and content changes behind a link are no longer reported. A watched folder that is itself a symlink is watched as before. Migration: enable **Follow symlinks** for trusted folders that rely on it.
+- **Windows UNC paths are refused** by default (`UNC_PATH_NOT_ALLOWED`) and device paths always (`DEVICE_PATH_NOT_ALLOWED`). Migration: enable **Allow Windows network paths** on nodes that use `\\server\share`; use drive paths instead of `\\?\` paths.
+- **Operations are asynchronous.** Results and errors are unchanged, but the event loop keeps running during them. Migration: none; flows that relied on two messages being processed strictly one after another should serialize them.
+- **List results are sorted in JavaScript string order** (before: the platform order, byte-wise on POSIX). Migration: none; do not rely on the order.
+- **The unused chokidar `useFsEvents` option was removed** and polling became configurable (**Use polling**, **Poll interval**), with the old behavior as the default. Migration: none.
+- **New optional Base directory** keeps all paths inside one folder. Migration: none; empty keeps the old behavior. Set it on every node that receives paths from untrusted data.
 
 ## Status Indicators
 
@@ -323,7 +366,7 @@ The nodes display runtime status in the Node-RED editor:
 
 ## Notes
 
-- Paths are normalized using Node.js path handling.
+- Paths are normalized using Node.js path handling; with a **Base directory** they are resolved against it.
 - Directory copy uses recursive copy.
 - Directory move falls back to copy-and-delete when moving across devices.
 - Directory watch uses `chokidar`.

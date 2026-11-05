@@ -5,10 +5,16 @@ const TYPES = {
     property: ['msg', 'flow', 'global'],
 };
 
+const ACTIONS = ['create', 'delete', 'list'];
+
+// Default for "Max entries": names returned by a list, entries walked by a recursive delete.
+const DEFAULT_MAX_ENTRIES = 100000;
+
 module.exports = function (RED) {
     const fs = require('fs');
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const guard = require('./lib/path-guard');
 
     // Codes added to previously uncoded errors keep their message as status text,
     // so Status-node consumers see the same text as before.
@@ -29,6 +35,10 @@ module.exports = function (RED) {
         this.property = config.property || 'payload';
         this.propertyType = config.propertyType || 'msg';
         this.recursive = config.recursive !== false;
+        // Editor-only safety settings; msg cannot change them.
+        this.baseDir = guard.resolveBase(config.baseDir);
+        this.maxEntries = guard.parseLimit(config.maxEntries, DEFAULT_MAX_ENTRIES);
+        this.allowUnc = config.allowUnc === true;
 
         var node = this;
         extendNode(node);
@@ -39,6 +49,7 @@ module.exports = function (RED) {
         node.on('close', function () {
             closing = true;
         });
+        const isClosing = () => closing;
 
         node.on('input', async function (msg, send, done) {
             const finishClosed = () => {
@@ -69,7 +80,12 @@ module.exports = function (RED) {
                     throw createError('Source directory path is missing', 'DIRECTORY_PATH_MISSING');
                 if (!currentAction) throw createError('Action is missing', 'ACTION_MISSING');
 
-                const targetPath = path.normalize(sourceRaw);
+                // Windows network/device paths are refused; with a base directory the path is
+                // resolved against it and must stay inside it. Both before any filesystem access.
+                const targetPath = guard.preparePath(sourceRaw, {
+                    base: node.baseDir,
+                    allowUnc: node.allowUnc,
+                });
                 const parsed = path.parse(targetPath);
 
                 var file = {
@@ -85,40 +101,63 @@ module.exports = function (RED) {
                     await node.setTypedProperty(node.property, node.propertyType, msg, data);
                 };
 
+                if (!ACTIONS.includes(currentAction))
+                    throw createError(`Unknown action: ${currentAction}`, 'INVALID_ACTION');
+
+                // Symlinks inside the base directory cannot lead out of it.
+                if (node.baseDir) await guard.assertRealInBase(fs, node.baseDir, targetPath);
+                if (closing) return finishClosed();
+
                 switch (currentAction) {
                     case 'create':
-                        fs.mkdirSync(targetPath, {
+                        await fs.promises.mkdir(targetPath, {
                             recursive: recursive,
                         });
+                        if (closing) return finishClosed();
                         msg.file = { ...msg.file, ...file };
                         await setOutputData(true);
                         finishAction(`Created ${file.base}`);
                         break;
 
                     case 'delete':
-                        try {
-                            fs.rmSync(targetPath, { recursive: recursive, force: true });
-                        } catch (err) {
-                            // rmSync cannot remove a directory without recursion; remove it if empty.
-                            if (recursive || err.code !== 'ERR_FS_EISDIR') throw err;
-                            fs.rmdirSync(targetPath);
+                        await guard.assertNotProtected(fs, RED, targetPath, 'delete');
+                        if (recursive === true) {
+                            await guard.assertTreeWithinLimit(
+                                fs,
+                                targetPath,
+                                node.maxEntries,
+                                isClosing,
+                            );
                         }
+                        if (closing) return finishClosed();
+                        try {
+                            await fs.promises.rm(targetPath, { recursive: recursive, force: true });
+                        } catch (err) {
+                            // rm cannot remove a directory without recursion; remove it if empty.
+                            if (recursive || err.code !== 'ERR_FS_EISDIR') throw err;
+                            if (closing) return finishClosed();
+                            await fs.promises.rmdir(targetPath);
+                        }
+                        if (closing) return finishClosed();
                         msg.file = { ...msg.file, ...file };
                         await setOutputData(true);
                         finishAction(`Deleted ${file.base}`);
                         break;
 
                     case 'list': {
-                        const files = fs.readdirSync(targetPath);
+                        const files = await guard.listNames(
+                            fs,
+                            targetPath,
+                            node.maxEntries,
+                            isClosing,
+                        );
+                        if (closing || !files) return finishClosed();
                         file = { ...msg.file, ...file };
                         file.contents = files;
                         await setOutputData(file);
                         finishAction(`Listed ${files.length} items`);
                         break;
                     }
-
-                    default:
-                        throw createError(`Unknown action: ${currentAction}`, 'INVALID_ACTION');
                 }
 
                 function finishAction(statusText) {
@@ -143,3 +182,4 @@ module.exports = function (RED) {
 };
 
 module.exports.TYPES = TYPES;
+module.exports.DEFAULT_MAX_ENTRIES = DEFAULT_MAX_ENTRIES;

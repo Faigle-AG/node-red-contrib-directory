@@ -251,8 +251,8 @@ describe('directory nodes characterization', function () {
         });
 
         it('falls back to copy and remove when rename fails with EXDEV', async function () {
-            const originalRenameSync = fs.renameSync;
-            fs.renameSync = () => {
+            const originalRename = fs.promises.rename;
+            fs.promises.rename = async () => {
                 const err = new Error('cross-device link not permitted');
                 err.code = 'EXDEV';
                 throw err;
@@ -270,7 +270,7 @@ describe('directory nodes characterization', function () {
                 assert.equal(fs.readFileSync(work('moved', 'a.txt'), 'utf8'), 'a');
                 assert.equal(lastStatusText(result), 'Moved src');
             } finally {
-                fs.renameSync = originalRenameSync;
+                fs.promises.rename = originalRename;
             }
         });
 

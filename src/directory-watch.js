@@ -6,9 +6,37 @@ const TYPES = {
     ignoredFiles: ['re'],
 };
 
+// chokidar's default poll interval for text files, in milliseconds.
+const DEFAULT_POLL_INTERVAL = 100;
+
 module.exports = function (RED) {
     const chokidar = require('chokidar');
+    const fs = require('fs');
     const path = require('path');
+
+    // A path without trailing separators (the root keeps its own), for comparing the watched root.
+    function withoutTrailingSeparator(p) {
+        const normalized = path.normalize(p);
+        const trimmed = normalized.replace(/[\\/]+$/, '');
+        return trimmed === '' || trimmed === path.parse(normalized).root.replace(/[\\/]+$/, '')
+            ? normalized
+            : trimmed;
+    }
+
+    // With symlinks not followed, chokidar reports a watched root that is itself a symlink as one
+    // file. A trailing separator makes it watch the directory the link points to, under the
+    // configured path, as before; symlinks inside the tree are still not followed.
+    function watchTarget(source) {
+        try {
+            if (fs.lstatSync(source).isSymbolicLink() && fs.statSync(source).isDirectory()) {
+                return withoutTrailingSeparator(source) + path.sep;
+            }
+        } catch {
+            // Missing or unreadable: chokidar reports it as before.
+        }
+        return source;
+    }
+
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
 
     function createError(message, code) {
@@ -34,6 +62,16 @@ module.exports = function (RED) {
         this.watchDelete = config.watchDelete;
         this.filterFiles = config.filterFiles;
         this.filterDirs = config.filterDirs;
+        // Symlinks are reported as entries but not followed unless the author opts in (SEC-DIR-03).
+        this.followSymlinks = config.followSymlinks === true;
+        // Polling stays the default: native events miss changes on network shares and some
+        // container bind mounts. Flows saved without the option keep polling.
+        this.usePolling = config.usePolling !== false;
+        const interval = Number(config.pollInterval);
+        this.pollInterval =
+            Number.isFinite(interval) && interval >= 1
+                ? Math.floor(interval)
+                : DEFAULT_POLL_INTERVAL;
 
         var node = this;
         extendNode(node);
@@ -77,18 +115,19 @@ module.exports = function (RED) {
                 node.error(err);
                 return;
             }
-            const normalizedTarget = node.source;
+            const normalizedTarget = withoutTrailingSeparator(node.source);
 
-            watcher = chokidar.watch(node.source, {
+            watcher = chokidar.watch(node.followSymlinks ? node.source : watchTarget(node.source), {
                 ignored: (filename) => ignoreRegex?.test(path.basename(filename)),
                 persistent: true,
                 depth: node.depth,
                 ignoreInitial: node.ignoreInitial,
                 awaitWriteFinish: awaitWriteConfig,
-                usePolling: true,
+                followSymlinks: node.followSymlinks,
+                usePolling: node.usePolling,
+                interval: node.pollInterval,
+                binaryInterval: Math.max(1000, node.pollInterval),
                 alwaysStat: true,
-                useFsEvents: true,
-                binaryInterval: 1000,
                 atomic: true,
             });
 
@@ -140,12 +179,12 @@ module.exports = function (RED) {
             if (node.filterDirs) {
                 if (node.watchAdd)
                     watcher.on('addDir', (f, s) => {
-                        if (path.normalize(f) === normalizedTarget) return;
+                        if (withoutTrailingSeparator(f) === normalizedTarget) return;
                         void sendEvent(f, s, 'add', 'directory');
                     });
                 if (node.watchDelete)
                     watcher.on('unlinkDir', (f) => {
-                        if (path.normalize(f) === normalizedTarget) return;
+                        if (withoutTrailingSeparator(f) === normalizedTarget) return;
                         void sendEvent(f, null, 'delete', 'directory');
                     });
             }
@@ -211,3 +250,4 @@ module.exports = function (RED) {
 };
 
 module.exports.TYPES = TYPES;
+module.exports.DEFAULT_POLL_INTERVAL = DEFAULT_POLL_INTERVAL;

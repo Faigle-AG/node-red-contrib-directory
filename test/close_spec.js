@@ -22,31 +22,34 @@ function deferred() {
 // Lets awaited continuations and the helper's nextTick call events run.
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-// directory-action and directory-transfer get their own `fs`: a facade with only the six
-// functions they use, so their filesystem calls are confined while mocha, the test helper and Node
-// keep the real fs. Every facade call is checked against the active test fixture. With no fixture
-// (outside a test, or after a test's nodes are unloaded) it fails. Within one, a call with any
-// path outside the test root is recorded and rejected before the real function runs, whether or
+// directory-action and directory-transfer get their own `fs`: a facade whose `promises` has only
+// the functions they use, so their filesystem calls are confined while mocha, the test helper and
+// Node keep the real fs. Every facade call is checked against the active test fixture. With no
+// fixture (outside a test, or after a test's nodes are unloaded) it fails. Within one, a call with
+// any path outside the test root is recorded and rejected before the real function runs, whether or
 // not the test counts calls.
-const FS_OPERATIONS = ['mkdirSync', 'rmSync', 'rmdirSync', 'readdirSync', 'cpSync', 'renameSync'];
+const FS_OPERATIONS = ['mkdir', 'rm', 'rmdir', 'opendir', 'cp', 'rename', 'realpath', 'lstat'];
+const TWO_PATHS = new Set(['cp', 'rename']);
 let fixture = null;
-const nodeFs = Object.fromEntries(
-    FS_OPERATIONS.map((name) => [name, (...args) => facadeCall(name, args)]),
-);
+const nodeFs = {
+    promises: Object.fromEntries(
+        FS_OPERATIONS.map((name) => [name, (...args) => facadeCall(name, args)]),
+    ),
+};
 
 function facadeCall(name, args) {
-    if (!fixture) throw new Error(`fs.${name} called outside an active test fixture`);
+    if (!fixture) throw new Error(`fs.promises.${name} called outside an active test fixture`);
     const { root } = fixture;
-    const paths = name === 'cpSync' || name === 'renameSync' ? args.slice(0, 2) : args.slice(0, 1);
+    const paths = TWO_PATHS.has(name) ? args.slice(0, 2) : args.slice(0, 1);
     const rejected = paths
         .map((target) => path.resolve(String(target)))
         .filter((resolved) => resolved !== root && !resolved.startsWith(root + path.sep));
     if (rejected.length) {
         fixture.outside.push(`${name} ${rejected.join(' ')}`);
-        throw new Error(`fs.${name} outside the test root: ${rejected.join(', ')}`);
+        throw new Error(`fs.promises.${name} outside the test root: ${rejected.join(', ')}`);
     }
     if (fixture.calls) fixture.calls.push(name);
-    return fs[name](...args);
+    return fs.promises[name](...args);
 }
 
 // Confines the nodes' filesystem calls to root until endFixture(), which returns the outside
@@ -476,7 +479,7 @@ describe('fs facade (fixture controls)', function () {
     const root = path.join(DATA_DIR, 'guard-root');
     const outsidePath = path.join(DATA_DIR, 'outside');
     const argsFor = (name, target) =>
-        name === 'cpSync' || name === 'renameSync' ? [path.join(root, 'in'), target] : [target];
+        TWO_PATHS.has(name) ? [path.join(root, 'in'), target] : [target];
     let real;
     let spyCalls;
 
@@ -484,21 +487,21 @@ describe('fs facade (fixture controls)', function () {
         real = {};
         spyCalls = {};
         for (const name of FS_OPERATIONS) {
-            real[name] = fs[name];
+            real[name] = fs.promises[name];
             spyCalls[name] = 0;
-            fs[name] = () => (spyCalls[name] += 1);
+            fs.promises[name] = () => (spyCalls[name] += 1);
         }
     });
 
     afterEach(function () {
         endFixture();
-        Object.assign(fs, real);
+        Object.assign(fs.promises, real);
     });
 
     it('with no active fixture, a node fs call fails and never reaches the real function', function () {
         for (const name of FS_OPERATIONS) {
             assert.throws(
-                () => nodeFs[name](...argsFor(name, path.join(root, 'x'))),
+                () => nodeFs.promises[name](...argsFor(name, path.join(root, 'x'))),
                 /outside an active test fixture/,
             );
             assert.equal(spyCalls[name], 0, name);
@@ -509,32 +512,32 @@ describe('fs facade (fixture controls)', function () {
         startFixture(root);
         for (const name of FS_OPERATIONS) {
             assert.throws(
-                () => nodeFs[name](...argsFor(name, outsidePath)),
+                () => nodeFs.promises[name](...argsFor(name, outsidePath)),
                 /outside the test root/,
             );
             assert.equal(spyCalls[name], 0, name);
         }
-        nodeFs.mkdirSync(path.join(root, 'inside'));
-        assert.equal(spyCalls.mkdirSync, 1);
+        nodeFs.promises.mkdir(path.join(root, 'inside'));
+        assert.equal(spyCalls.mkdir, 1);
         assert.equal(endFixture().length, FS_OPERATIONS.length);
         // The fs that mocha, the test helper and Node use is not confined.
-        assert.doesNotThrow(() => fs.mkdirSync(outsidePath));
+        assert.doesNotThrow(() => fs.promises.mkdir(outsidePath));
     });
 
     it('counting keeps confinement, and the records stay until the fixture ends', function () {
         startFixture(root);
         const counted = instrumentFs();
-        assert.throws(() => nodeFs.rmSync(outsidePath), /outside the test root/);
-        nodeFs.readdirSync(path.join(root, 'inside'));
-        assert.deepEqual(counted.calls, ['readdirSync']);
+        assert.throws(() => nodeFs.promises.rm(outsidePath), /outside the test root/);
+        nodeFs.promises.opendir(path.join(root, 'inside'));
+        assert.deepEqual(counted.calls, ['opendir']);
         assert.throws(
-            () => nodeFs.cpSync(path.join(root, 'in'), outsidePath),
+            () => nodeFs.promises.cp(path.join(root, 'in'), outsidePath),
             /outside the test root/,
         );
-        assert.equal(spyCalls.rmSync + spyCalls.cpSync, 0);
+        assert.equal(spyCalls.rm + spyCalls.cp, 0);
         assert.equal(endFixture().length, 2);
         assert.throws(
-            () => nodeFs.readdirSync(path.join(root, 'inside')),
+            () => nodeFs.promises.opendir(path.join(root, 'inside')),
             /outside an active test fixture/,
         );
     });

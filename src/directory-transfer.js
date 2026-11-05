@@ -5,10 +5,14 @@ const TYPES = {
     destination: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
 };
 
+// Default for "Max entries": entries walked before a recursive copy (or cross-device move) starts.
+const DEFAULT_MAX_ENTRIES = 100000;
+
 module.exports = function (RED) {
     const fs = require('fs');
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const guard = require('./lib/path-guard');
 
     // Codes added to previously uncoded errors keep their message as status text,
     // so Status-node consumers see the same text as before.
@@ -29,6 +33,10 @@ module.exports = function (RED) {
         this.destination = config.destination;
         this.destinationType = config.destinationType || 'str';
         this.recursive = config.recursive !== false;
+        // Editor-only safety settings; msg cannot change them.
+        this.baseDir = guard.resolveBase(config.baseDir);
+        this.maxEntries = guard.parseLimit(config.maxEntries, DEFAULT_MAX_ENTRIES);
+        this.allowUnc = config.allowUnc === true;
 
         var node = this;
         extendNode(node);
@@ -39,6 +47,7 @@ module.exports = function (RED) {
         node.on('close', function () {
             closing = true;
         });
+        const isClosing = () => closing;
 
         node.on('input', async function (msg, send, done) {
             const finishClosed = () => {
@@ -76,8 +85,11 @@ module.exports = function (RED) {
                 if (!destRaw)
                     throw createError('Destination path is missing', 'DESTINATION_PATH_MISSING');
 
-                const srcPath = path.normalize(srcRaw);
-                const dstPath = path.normalize(destRaw);
+                // Windows network/device paths are refused; with a base directory both paths are
+                // resolved against it and must stay inside it. Both before any filesystem access.
+                const pathOptions = { base: node.baseDir, allowUnc: node.allowUnc };
+                const srcPath = guard.preparePath(srcRaw, pathOptions);
+                const dstPath = guard.preparePath(destRaw, pathOptions);
 
                 if (srcPath === dstPath) {
                     node.log('Source and Destination path are the same');
@@ -89,7 +101,17 @@ module.exports = function (RED) {
                     throw createError(`Unknown action type: ${currentAction}`, 'INVALID_ACTION');
                 }
 
-                if (recursive) fs.mkdirSync(path.dirname(dstPath), { recursive: true });
+                // Symlinks inside the base directory cannot lead out of it.
+                if (node.baseDir) {
+                    await guard.assertRealInBase(fs, node.baseDir, srcPath);
+                    await guard.assertRealInBase(fs, node.baseDir, dstPath);
+                }
+                if (currentAction === 'move') {
+                    await guard.assertNotProtected(fs, RED, srcPath, 'move');
+                }
+                if (closing) return finishClosed();
+
+                if (recursive) await fs.promises.mkdir(path.dirname(dstPath), { recursive: true });
 
                 const parsed = path.parse(dstPath);
 
@@ -105,26 +127,36 @@ module.exports = function (RED) {
                     ext: parsed.ext,
                 };
 
+                // A recursive copy first counts the source tree against Max entries.
+                const copyTree = async () => {
+                    if (recursive === true) {
+                        await guard.assertTreeWithinLimit(fs, srcPath, node.maxEntries, isClosing);
+                    }
+                    if (closing) return false;
+                    await fs.promises.cp(srcPath, dstPath, { recursive: recursive });
+                    return !closing;
+                };
+
                 switch (currentAction) {
                     case 'copy':
-                        fs.cpSync(srcPath, dstPath, { recursive: recursive });
+                        if (!(await copyTree())) return finishClosed();
                         msg.file = { ...msg.file, ...file };
                         finishAction(`Copied ${path.basename(srcPath)}`, srcPath, dstPath);
                         break;
 
                     case 'move':
+                        if (closing) return finishClosed();
                         try {
-                            fs.renameSync(srcPath, dstPath, { recursive: recursive });
+                            await fs.promises.rename(srcPath, dstPath);
                         } catch (err) {
-                            if (err.code === 'EXDEV') {
-                                fs.cpSync(srcPath, dstPath, {
-                                    recursive: recursive,
-                                });
-                                fs.rmSync(srcPath, {
-                                    recursive: recursive,
-                                    force: true,
-                                });
-                            } else throw err;
+                            if (err.code !== 'EXDEV') throw err;
+                            // Cross-device: copy, then remove the source. After close the next
+                            // step does not start.
+                            if (!(await copyTree())) return finishClosed();
+                            await fs.promises.rm(srcPath, {
+                                recursive: recursive,
+                                force: true,
+                            });
                         }
                         msg.file = { ...msg.file, ...file };
                         finishAction(`Moved ${path.basename(srcPath)}`, srcPath, dstPath);
@@ -132,6 +164,8 @@ module.exports = function (RED) {
                 }
 
                 function finishAction(statusText) {
+                    // The operation may have completed after close.
+                    if (closing) return finishClosed();
                     node.status.succeeded(statusText);
                     send(msg);
                     if (done) done();
@@ -151,3 +185,4 @@ module.exports = function (RED) {
 };
 
 module.exports.TYPES = TYPES;
+module.exports.DEFAULT_MAX_ENTRIES = DEFAULT_MAX_ENTRIES;

@@ -94,30 +94,33 @@ function loadEditor(file, nodeType) {
     return { definition, inputs };
 }
 
-// directory-action and directory-transfer get their own `fs`: a facade with only the six functions
-// they use, as in close_spec.js. Every facade call is checked against the active test fixture. With
-// no fixture (outside a test, or after a test's nodes are unloaded, as for a late continuation) it
-// fails. Within one, a call with any path outside the case root is recorded and rejected before
-// the real function runs, whether or not the test counts calls.
-const FS_OPERATIONS = ['mkdirSync', 'rmSync', 'rmdirSync', 'readdirSync', 'cpSync', 'renameSync'];
+// directory-action and directory-transfer get their own `fs`: a facade whose `promises` has only
+// the functions they use, as in close_spec.js. Every facade call is checked against the active test
+// fixture. With no fixture (outside a test, or after a test's nodes are unloaded, as for a late
+// continuation) it fails. Within one, a call with any path outside the case root is recorded and
+// rejected before the real function runs, whether or not the test counts calls.
+const FS_OPERATIONS = ['mkdir', 'rm', 'rmdir', 'opendir', 'cp', 'rename', 'realpath', 'lstat'];
+const TWO_PATHS = new Set(['cp', 'rename']);
 let fixture = null;
-const nodeFs = Object.fromEntries(
-    FS_OPERATIONS.map((name) => [name, (...args) => facadeCall(name, args)]),
-);
+const nodeFs = {
+    promises: Object.fromEntries(
+        FS_OPERATIONS.map((name) => [name, (...args) => facadeCall(name, args)]),
+    ),
+};
 
 function facadeCall(name, args) {
-    if (!fixture) throw new Error(`fs.${name} called outside an active test fixture`);
+    if (!fixture) throw new Error(`fs.promises.${name} called outside an active test fixture`);
     const { root } = fixture;
-    const paths = name === 'cpSync' || name === 'renameSync' ? args.slice(0, 2) : args.slice(0, 1);
+    const paths = TWO_PATHS.has(name) ? args.slice(0, 2) : args.slice(0, 1);
     const rejected = paths
         .map((target) => path.resolve(String(target)))
         .filter((resolved) => resolved !== root && !resolved.startsWith(root + path.sep));
     if (rejected.length) {
         fixture.outside.push(`${name} ${rejected.join(' ')}`);
-        throw new Error(`fs.${name} outside the test root: ${rejected.join(', ')}`);
+        throw new Error(`fs.promises.${name} outside the test root: ${rejected.join(', ')}`);
     }
     if (fixture.calls) fixture.calls.push(name);
-    return fs[name](...args);
+    return fs.promises[name](...args);
 }
 
 // Confines the nodes' filesystem calls to root until endFixture(), which returns the outside
@@ -792,7 +795,6 @@ describe('typed inputs (Phase 2.9)', function () {
         const root = path.join(ROOT, 'case-a');
         const otherCase = path.join(ROOT, 'case-b', 'x');
         const outsidePath = path.join(__dirname, 'outside');
-        const twoPaths = (name) => name === 'cpSync' || name === 'renameSync';
         let real;
         let spyCalls;
 
@@ -800,22 +802,25 @@ describe('typed inputs (Phase 2.9)', function () {
             real = {};
             spyCalls = {};
             for (const name of FS_OPERATIONS) {
-                real[name] = fs[name];
+                real[name] = fs.promises[name];
                 spyCalls[name] = 0;
-                fs[name] = () => (spyCalls[name] += 1);
+                fs.promises[name] = () => (spyCalls[name] += 1);
             }
         });
 
         afterEach(function () {
             endFixture();
-            Object.assign(fs, real);
+            Object.assign(fs.promises, real);
         });
 
         it('with no active fixture, a node fs call fails and never reaches the real function', function () {
             for (const name of FS_OPERATIONS) {
                 const inside = path.join(root, 'x');
-                const args = twoPaths(name) ? [inside, path.join(root, 'y')] : [inside];
-                assert.throws(() => nodeFs[name](...args), /outside an active test fixture/);
+                const args = TWO_PATHS.has(name) ? [inside, path.join(root, 'y')] : [inside];
+                assert.throws(
+                    () => nodeFs.promises[name](...args),
+                    /outside an active test fixture/,
+                );
                 assert.equal(spyCalls[name], 0, name);
             }
         });
@@ -824,13 +829,13 @@ describe('typed inputs (Phase 2.9)', function () {
             startFixture(root);
             for (const name of FS_OPERATIONS) {
                 for (const target of [otherCase, outsidePath]) {
-                    const args = twoPaths(name) ? [target, path.join(root, 'y')] : [target];
-                    assert.throws(() => nodeFs[name](...args), /outside the test root/);
+                    const args = TWO_PATHS.has(name) ? [target, path.join(root, 'y')] : [target];
+                    assert.throws(() => nodeFs.promises[name](...args), /outside the test root/);
                 }
                 assert.equal(spyCalls[name], 0, name);
             }
-            nodeFs.mkdirSync(path.join(root, 'inside'));
-            assert.equal(spyCalls.mkdirSync, 1);
+            nodeFs.promises.mkdir(path.join(root, 'inside'));
+            assert.equal(spyCalls.mkdir, 1);
             assert.equal(endFixture().length, 2 * FS_OPERATIONS.length);
         });
 
@@ -838,16 +843,22 @@ describe('typed inputs (Phase 2.9)', function () {
             startFixture(root);
             fixture.calls = [];
             const inside = path.join(root, 'in');
-            for (const name of ['cpSync', 'renameSync']) {
-                assert.throws(() => nodeFs[name](inside, otherCase), /outside the test root/);
-                assert.throws(() => nodeFs[name](outsidePath, inside), /outside the test root/);
+            for (const name of ['cp', 'rename']) {
+                assert.throws(
+                    () => nodeFs.promises[name](inside, otherCase),
+                    /outside the test root/,
+                );
+                assert.throws(
+                    () => nodeFs.promises[name](outsidePath, inside),
+                    /outside the test root/,
+                );
             }
-            nodeFs.cpSync(inside, path.join(root, 'out'));
-            assert.equal(spyCalls.renameSync, 0);
-            assert.equal(spyCalls.cpSync, 1);
-            assert.deepEqual(fixture.calls, ['cpSync']);
+            nodeFs.promises.cp(inside, path.join(root, 'out'));
+            assert.equal(spyCalls.rename, 0);
+            assert.equal(spyCalls.cp, 1);
+            assert.deepEqual(fixture.calls, ['cp']);
             assert.equal(endFixture().length, 4);
-            assert.throws(() => nodeFs.readdirSync(inside), /outside an active test fixture/);
+            assert.throws(() => nodeFs.promises.opendir(inside), /outside an active test fixture/);
         });
     });
 });

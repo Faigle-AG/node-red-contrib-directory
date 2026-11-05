@@ -36,6 +36,15 @@
                 validate: RED.validators.typedInput('ignoredFilesType'),
             },
             ignoredFilesType: { value: 're' },
+            followSymlinks: { value: false },
+            usePolling: { value: true },
+            pollInterval: {
+                value: 100,
+                validate: function (v) {
+                    var n = Number(v);
+                    return String(v).trim() !== '' && Number.isInteger(n) && n >= 1;
+                },
+            },
         },
 
         inputs: 0,
@@ -69,6 +78,20 @@
                 .on('change', function () {
                     if ($(this).is(':checked')) $('#row-stabilityThreshold').show();
                     else $('#row-stabilityThreshold').hide();
+                })
+                .trigger('change');
+
+            $('#node-input-usePolling')
+                .on('change', function () {
+                    if ($(this).is(':checked')) $('#row-pollInterval').show();
+                    else $('#row-pollInterval').hide();
+                })
+                .trigger('change');
+
+            $('#node-input-followSymlinks')
+                .on('change', function () {
+                    if ($(this).is(':checked')) $('#row-followSymlinks-warning').show();
+                    else $('#row-followSymlinks-warning').hide();
                 })
                 .trigger('change');
         },
@@ -192,6 +215,37 @@
                     On start ignore files in folder
                 </label>
             </div>
+
+            <div class="form-row flex-checkbox-row">
+                <input type="checkbox" id="node-input-followSymlinks" />
+                <label for="node-input-followSymlinks">
+                    <i class="fa fa-link"></i>
+                    Follow symlinks
+                </label>
+            </div>
+
+            <div class="form-tips" id="row-followSymlinks-warning">
+                <b>Warning:</b>
+                With Depth 1 or more, anyone who can create a symlink in the watched folder can make
+                the node report (and watch) files outside it, and a link to a parent folder
+                multiplies the watched tree.
+            </div>
+
+            <div class="form-row flex-checkbox-row">
+                <input type="checkbox" id="node-input-usePolling" />
+                <label for="node-input-usePolling">
+                    <i class="fa fa-refresh"></i>
+                    Use polling
+                </label>
+            </div>
+
+            <div class="form-row" id="row-pollInterval">
+                <label for="node-input-pollInterval">
+                    <i class="fa fa-tachometer"></i>
+                    Poll interval
+                </label>
+                <input type="number" id="node-input-pollInterval" min="1" step="1" />
+            </div>
         </fieldset>
 
         <div class="form-row">
@@ -242,6 +296,17 @@ A node that watches a directory to detect added, changed, and deleted files or d
 
 - **On start ignore files in folder** _boolean_ \
   If enabled, existing files in the directory will be ignored when the node starts.
+
+- **Follow symlinks** _boolean_ \
+  Off by default: a symbolic link inside the watched folder, to a file or to a directory, is reported as one entry with `filetype` `file` (under **Files**) and the stats of the link itself (`stats.isSymbolicLink()` is `true`); delete events of links also say `file`. The watcher does not descend into a linked directory, and changes to the content behind a link are not reported, only changes to the link. A watched folder that is itself a symlink to a directory is watched as before. Enable it only for a folder that untrusted parties cannot write to.
+
+    > **Warning:** With **Follow symlinks** and **Depth** 1 or more, a symlink in the watched folder makes the node report files outside it, and a link to a parent folder multiplies the watched tree.
+
+- **Use polling** _boolean_ \
+  On by default, as before: the watcher checks every entry by `stat` polling, which also works on network shares and container bind mounts where native file events are missing. CPU and I/O grow with the number of watched entries. Turn it off on local disks to use native events.
+
+- **Poll interval** _number_ \
+  Milliseconds between polls of each entry when polling, default `100`. Binary files are polled at least every 1000 ms.
 
 ---
 
