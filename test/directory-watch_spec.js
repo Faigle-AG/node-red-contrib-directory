@@ -1,245 +1,127 @@
-const assert = require('assert/strict');
-const fs = require('fs');
-const path = require('path');
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const helper = require('node-red-node-test-helper');
 const directoryWatchNode = require('../src/directory-watch.js');
+const { collect } = require('./helpers/harness');
 
 helper.init(require.resolve('node-red'));
 
-const DATA_DIR = path.join(__dirname, 'data');
-const RUN_ID = process.env.TEST_RUN_ID || `${Date.now()}-${process.pid}`;
-const WORK_DIR = path.join(DATA_DIR, 'directory-watch', RUN_ID);
-
-function resetWatchDir(name) {
-    const dir = path.join(WORK_DIR, name);
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.mkdirSync(dir, { recursive: true });
-    return dir;
-}
-
-function cleanup() {
-    if (!process.env.KEEP_TEST_FILES) {
-        fs.rmSync(path.join(DATA_DIR, 'directory-watch'), { recursive: true, force: true });
-    }
-}
-
 describe('directory-watch node', function () {
     this.timeout(10000);
+    let watched;
+
+    // Deploys a watcher of `watched` (n1) wired to a helper output node (out).
+    function load(options) {
+        return helper.load(directoryWatchNode, [
+            {
+                id: 'n1',
+                type: 'directory-watch',
+                source: watched,
+                sourceType: 'str',
+                depth: 0,
+                watchAdd: true,
+                watchChange: false,
+                watchDelete: false,
+                filterFiles: true,
+                filterDirs: false,
+                awaitWriteFinish: false,
+                stabilityThreshold: 200,
+                ignoreInitial: true,
+                ignoredFiles: '',
+                ignoredFilesType: 're',
+                wires: [['out']],
+                ...options,
+            },
+            { id: 'out', type: 'helper' },
+        ]);
+    }
+
+    // Resolves with the first event message, after `change` ran once the watcher is ready.
+    function firstEvent(change) {
+        return new Promise((resolve) => {
+            helper.getNode('out').once('input', resolve);
+            setTimeout(change, 500);
+        });
+    }
 
     beforeEach(function (done) {
-        fs.mkdirSync(WORK_DIR, { recursive: true });
+        watched = fs.mkdtempSync(path.join(os.tmpdir(), 'dir-watch-'));
         helper.startServer(done);
     });
 
-    afterEach(function (done) {
-        helper.unload();
-        helper.stopServer(function () {
-            cleanup();
-            done();
-        });
+    afterEach(async function () {
+        await helper.unload();
+        await new Promise((resolve) => helper.stopServer(resolve));
+        fs.rmSync(watched, { recursive: true, force: true });
     });
 
-    it('loads with configured properties', function (done) {
-        const source = resetWatchDir('load');
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-watch',
-                name: 'watch test directory',
-                source,
-                sourceType: 'str',
-                depth: 0,
-                watchAdd: true,
-                watchChange: false,
-                watchDelete: false,
-                filterFiles: true,
-                filterDirs: false,
-                awaitWriteFinish: false,
-                stabilityThreshold: 200,
-                ignoreInitial: true,
-                ignoredFiles: '',
-                ignoredFilesType: 're',
-            },
-        ];
+    it('emits an add event for a new file', async function () {
+        const target = path.join(watched, 'added.txt');
+        await load();
 
-        helper.load(directoryWatchNode, flow, function () {
-            const n1 = helper.getNode('n1');
-            assert.equal(n1.name, 'watch test directory');
-            assert.equal(n1.source, path.normalize(source));
-            assert.equal(n1.depth, 0);
-            assert.equal(n1.watchAdd, true);
-            assert.equal(n1.filterFiles, true);
-            done();
-        });
+        const { file } = await firstEvent(() => fs.writeFileSync(target, 'added\n'));
+
+        assert.equal(file.action, 'add');
+        assert.equal(file.filetype, 'file');
+        assert.equal(file.source, watched);
+        assert.equal(file.path, target);
+        assert.equal(file.base, 'added.txt');
+        assert.equal(file.name, 'added');
+        assert.equal(file.ext, '.txt');
+        assert.notEqual(file.stats, null);
     });
 
-    it('emits an add event for a new file', function (done) {
-        const source = resetWatchDir('add-file');
-        const target = path.join(source, 'added.txt');
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-watch',
-                source,
-                sourceType: 'str',
-                depth: 0,
-                watchAdd: true,
-                watchChange: false,
-                watchDelete: false,
-                filterFiles: true,
-                filterDirs: false,
-                awaitWriteFinish: false,
-                stabilityThreshold: 200,
-                ignoreInitial: true,
-                ignoredFiles: '',
-                ignoredFilesType: 're',
-                wires: [['h1']],
-            },
-            { id: 'h1', type: 'helper' },
-        ];
-
-        helper.load(directoryWatchNode, flow, function () {
-            const h1 = helper.getNode('h1');
-
-            h1.on('input', function (msg) {
-                assert.equal(msg.file.action, 'add');
-                assert.equal(msg.file.filetype, 'file');
-                assert.equal(msg.file.source, path.normalize(source));
-                assert.equal(msg.file.path, path.normalize(target));
-                assert.equal(msg.file.base, 'added.txt');
-                assert.equal(msg.file.name, 'added');
-                assert.equal(msg.file.ext, '.txt');
-                assert.notEqual(msg.file.stats, null);
-                done();
-            });
-
-            setTimeout(() => fs.writeFileSync(target, 'added\n'), 500);
-        });
-    });
-
-    it('emits a delete event for a removed file', function (done) {
-        const source = resetWatchDir('delete-file');
-        const target = path.join(source, 'deleted.txt');
+    it('emits a delete event for a removed file', async function () {
+        const target = path.join(watched, 'deleted.txt');
         fs.writeFileSync(target, 'delete me\n');
+        await load({ watchAdd: false, watchDelete: true });
 
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-watch',
-                source,
-                sourceType: 'str',
-                depth: 0,
-                watchAdd: false,
-                watchChange: false,
-                watchDelete: true,
-                filterFiles: true,
-                filterDirs: false,
-                awaitWriteFinish: false,
-                stabilityThreshold: 200,
-                ignoreInitial: true,
-                ignoredFiles: '',
-                ignoredFilesType: 're',
-                wires: [['h1']],
-            },
-            { id: 'h1', type: 'helper' },
-        ];
+        const { file } = await firstEvent(() => fs.unlinkSync(target));
 
-        helper.load(directoryWatchNode, flow, function () {
-            const h1 = helper.getNode('h1');
-
-            h1.on('input', function (msg) {
-                assert.equal(msg.file.action, 'delete');
-                assert.equal(msg.file.filetype, 'file');
-                assert.equal(msg.file.path, path.normalize(target));
-                assert.equal(msg.file.stats, null);
-                done();
-            });
-
-            setTimeout(() => fs.unlinkSync(target), 500);
-        });
+        assert.equal(file.action, 'delete');
+        assert.equal(file.filetype, 'file');
+        assert.equal(file.path, target);
+        assert.equal(file.stats, null);
     });
 
-    it('emits an add event for a new directory when directory filtering is enabled', function (done) {
-        const source = resetWatchDir('add-directory');
-        const target = path.join(source, 'child-dir');
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-watch',
-                source,
-                sourceType: 'str',
-                depth: 1,
-                watchAdd: true,
-                watchChange: false,
-                watchDelete: false,
-                filterFiles: false,
-                filterDirs: true,
-                awaitWriteFinish: false,
-                stabilityThreshold: 200,
-                ignoreInitial: true,
-                ignoredFiles: '',
-                ignoredFilesType: 're',
-                wires: [['h1']],
-            },
-            { id: 'h1', type: 'helper' },
-        ];
+    it('emits an add event for a new directory when Directories is selected', async function () {
+        const target = path.join(watched, 'child-dir');
+        await load({ depth: 1, filterFiles: false, filterDirs: true });
 
-        helper.load(directoryWatchNode, flow, function () {
-            const h1 = helper.getNode('h1');
+        const { file } = await firstEvent(() => fs.mkdirSync(target));
 
-            h1.on('input', function (msg) {
-                assert.equal(msg.file.action, 'add');
-                assert.equal(msg.file.filetype, 'directory');
-                assert.equal(msg.file.path, path.normalize(target));
-                assert.equal(msg.file.base, 'child-dir');
-                done();
-            });
-
-            setTimeout(() => fs.mkdirSync(target), 500);
-        });
+        assert.equal(file.action, 'add');
+        assert.equal(file.filetype, 'directory');
+        assert.equal(file.path, target);
+        assert.equal(file.base, 'child-dir');
     });
 
-    it('ignores files matching the ignoredFiles regex', function (done) {
-        const source = resetWatchDir('ignored-file');
-        const ignored = path.join(source, 'ignored.tmp');
-        const accepted = path.join(source, 'accepted.txt');
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-watch',
-                source,
-                sourceType: 'str',
-                depth: 0,
-                watchAdd: true,
-                watchChange: false,
-                watchDelete: false,
-                filterFiles: true,
-                filterDirs: false,
-                awaitWriteFinish: false,
-                stabilityThreshold: 200,
-                ignoreInitial: true,
-                ignoredFiles: '\\.tmp$',
-                ignoredFilesType: 're',
-                wires: [['h1']],
-            },
-            { id: 'h1', type: 'helper' },
-        ];
+    it('ignores files whose name matches the ignore pattern', async function () {
+        await load({ ignoredFiles: '\\.tmp$' });
 
-        helper.load(directoryWatchNode, flow, function () {
-            const h1 = helper.getNode('h1');
-            const seen = [];
-
-            h1.on('input', function (msg) {
-                seen.push(msg.file.base);
-                assert.equal(msg.file.base, 'accepted.txt');
-                assert.deepEqual(seen, ['accepted.txt']);
-                done();
-            });
-
-            setTimeout(() => {
-                fs.writeFileSync(ignored, 'ignored\n');
-                setTimeout(() => fs.writeFileSync(accepted, 'accepted\n'), 300);
-            }, 500);
+        const { file } = await firstEvent(() => {
+            fs.writeFileSync(path.join(watched, 'ignored.tmp'), 'ignored\n');
+            setTimeout(() => fs.writeFileSync(path.join(watched, 'accepted.txt'), 'ok\n'), 300);
         });
+
+        assert.equal(file.base, 'accepted.txt');
+    });
+
+    it('reports an invalid ignore pattern through node.error without watching', async function () {
+        fs.writeFileSync(path.join(watched, 'a.txt'), 'a');
+        await load({ ignoredFiles: '(', ignoreInitial: false });
+
+        assert.ok(helper.getNode('n1'), 'the node is still created');
+        const errors = helper
+            .log()
+            .args.map((args) => args[0])
+            .filter((entry) => entry.id === 'n1' && entry.level === helper.log().ERROR);
+        assert.equal(errors.length, 1);
+        assert.ok(errors[0].msg instanceof SyntaxError);
+        assert.deepEqual(await collect(helper, 'out', 300), [], 'no watcher emits the file');
     });
 });

@@ -1,109 +1,27 @@
 'use strict';
 
-// Security audit tests (see audit/directory-SECURITY-AUDIT.md in the development workspace). `[open]` tests assert the desired behavior of an
-// open finding and are pending until the code is fixed; `[guard]` tests pin verified-secure
-// behavior. Every filesystem path used here lives in a fresh fs.mkdtemp sandbox under os.tmpdir().
-// directory-action and directory-transfer get a confining `fs`: any call whose path argument
-// resolves outside the sandbox is recorded and rejected before the real function runs, so the
-// "delete /" cases never reach the real filesystem.
+// Security tests, by finding ID. `[fixed]` tests pin the behavior of a fixed finding; `[guard]` tests
+// pin verified-secure behavior. directory-action and directory-transfer use a sandboxed fs (see
+// helpers/sandbox.js): a call outside the sandbox is recorded and rejected before the real function
+// runs, so the "delete /" cases never reach the real filesystem.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const Module = require('node:module');
-const { EventEmitter } = require('node:events');
 const helper = require('node-red-node-test-helper');
-const { trigger } = require('./helpers/harness');
+const { trigger, stubChokidar } = require('./helpers/harness');
+const { loadConfined, startSandbox, endSandbox, confinedFs } = require('./helpers/sandbox');
 const directoryWatchNode = require('../src/directory-watch.js');
 const guard = require('../src/lib/path-guard.js');
 
 helper.init(require.resolve('node-red'));
 
 const SRC = path.join(__dirname, '../src');
-
-// --- confining fs -------------------------------------------------------------------------------
-
-const TWO_PATHS = new Set(['copyFile', 'cp', 'rename', 'link']);
 const DESTRUCTIVE = new Set(['rm', 'rmdir', 'unlink', 'rename', 'cp', 'copyFile', 'writeFile']);
-let jail = null; // { root, calls: [{ name, paths, outside }] }
 
-function baseName(name) {
-    return name.replace(/^promises\./, '').replace(/Sync$/, '');
-}
-
-function pathArgs(name, args) {
-    const base = baseName(name);
-    if (TWO_PATHS.has(base)) return args.slice(0, 2);
-    if (base === 'symlink') return args.slice(1, 2);
-    return args.slice(0, 1);
-}
-
-function confine(name, real) {
-    const wrapped = function (...args) {
-        if (!jail) throw new Error(`fs.${name} called outside a security test`);
-        const paths = pathArgs(name, args)
-            .filter((p) => typeof p === 'string' || Buffer.isBuffer(p) || p instanceof URL)
-            .map((p) => path.resolve(Buffer.isBuffer(p) ? p.toString() : String(p)));
-        const outside = paths.some((p) => p !== jail.root && !p.startsWith(jail.root + path.sep));
-        jail.calls.push({ name, paths, outside });
-        if (outside) {
-            const err = new Error(`fs.${name} outside the sandbox: ${paths.join(', ')}`);
-            err.code = 'ESANDBOX';
-            throw err;
-        }
-        return real(...args);
-    };
-    if (typeof real.native === 'function') wrapped.native = confine(`${name}.native`, real.native);
-    return wrapped;
-}
-
-function confinedModule(real, prefix) {
-    return new Proxy(real, {
-        get(target, prop) {
-            const value = Reflect.get(target, prop);
-            if (prop === 'promises' && !prefix) return confinedPromises;
-            if (typeof value !== 'function' || !/^[a-z]/.test(String(prop))) return value;
-            return confine(`${prefix}${String(prop)}`, value.bind(target));
-        },
-    });
-}
-
-const confinedPromises = confinedModule(fs.promises, 'promises.');
-const confinedFs = confinedModule(fs, '');
-
-function loadConfined(file) {
-    const filename = require.resolve(file);
-    const mod = new Module(filename, module);
-    mod.filename = filename;
-    const load = Module.createRequire(filename);
-    mod.require = (id) => {
-        const bare = id.replace(/^node:/, '');
-        if (bare === 'fs') return confinedFs;
-        if (bare === 'fs/promises') return confinedPromises;
-        return load(id);
-    };
-    mod._compile(fs.readFileSync(filename, 'utf8'), filename);
-    return mod.exports;
-}
-
-const directoryActionNode = loadConfined('../src/directory-action.js');
-const directoryTransferNode = loadConfined('../src/directory-transfer.js');
-
-// Destructive calls the confined nodes attempted on `target` (blocked or not).
-function destructiveCallsOn(target) {
-    return jail.calls.filter(
-        (call) => DESTRUCTIVE.has(baseName(call.name)) && call.paths.includes(target),
-    );
-}
-
-function helpText(file, type) {
-    const html = fs.readFileSync(path.join(SRC, file), 'utf8');
-    const match = html.match(
-        new RegExp(`<script type="text/markdown" data-help-name="${type}">([\\s\\S]*?)</script>`),
-    );
-    return match[1];
-}
+const directoryActionNode = loadConfined('directory-action.js');
+const directoryTransferNode = loadConfined('directory-transfer.js');
 
 // --- flows --------------------------------------------------------------------------------------
 
@@ -189,26 +107,51 @@ function collectUntilReady(settleMs = 400) {
 describe('security (directory nodes)', function () {
     this.timeout(10000);
 
+    let jail;
     let sandbox;
     const savedHome = process.env.HOME;
     const savedCwd = process.cwd();
 
     beforeEach(function (done) {
-        sandbox = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dir-security-')));
-        jail = { root: sandbox, calls: [] };
+        jail = startSandbox('dir-security-');
+        sandbox = jail.root;
         helper.startServer(done);
     });
 
-    afterEach(function (done) {
+    afterEach(async function () {
         process.env.HOME = savedHome;
         process.chdir(savedCwd);
-        helper.unload().then(() =>
-            helper.stopServer(() => {
-                jail = null;
-                fs.rmSync(sandbox, { recursive: true, force: true });
-                done();
-            }),
+        await helper.unload();
+        await new Promise((resolve) => helper.stopServer(resolve));
+        endSandbox();
+    });
+
+    // Destructive calls the sandboxed nodes attempted on `target` (blocked or not).
+    function destructiveCallsOn(target) {
+        return jail.calls.filter(
+            (call) =>
+                DESTRUCTIVE.has(call.name.replace(/^promises\./, '').replace(/Sync$/, '')) &&
+                call.paths.includes(target),
         );
+    }
+
+    it('control: the sandboxed fs refuses paths outside the sandbox, and any call outside a test', function () {
+        const outside = path.join(os.tmpdir(), 'no-such-parent', 'child');
+        assert.throws(() => confinedFs.promises.mkdir(outside), { code: 'ESANDBOX' });
+        assert.throws(() => confinedFs.renameSync(path.join(sandbox, 'a'), outside), {
+            code: 'ESANDBOX',
+        });
+        assert.deepEqual(
+            jail.calls.map((call) => call.outside),
+            [true, true],
+        );
+        endSandbox();
+        assert.throws(
+            () => confinedFs.promises.mkdir(path.join(sandbox, 'x')),
+            /outside a sandbox/,
+        );
+        jail = startSandbox('dir-security-');
+        sandbox = jail.root;
     });
 
     function mkTree(...parts) {
@@ -220,21 +163,6 @@ describe('security (directory nodes)', function () {
     }
 
     describe('path traversal', function () {
-        // SEC-DIR-01: before the fix the sidebar help never said that dynamic mode lets msg name any
-        // path (only the README did).
-        it('SEC-DIR-01 [fixed] the help of every input node warns that msg-supplied paths are not sandboxed', function () {
-            for (const [file, type] of [
-                ['directory-action.html', 'directory-action'],
-                ['directory-transfer.html', 'directory-transfer'],
-            ]) {
-                assert.match(
-                    helpText(file, type),
-                    /sandbox|untrusted|any (file|path|directory)/i,
-                    `${type} help has no warning`,
-                );
-            }
-        });
-
         // SEC-DIR-02: before the fix msg { action: 'delete', path: '/', recursive: true } reached
         // fs.rmSync('/', { recursive: true }); the confining fs would block and record it.
         it('SEC-DIR-02 [fixed] a recursive delete of the filesystem root is refused before any removal', async function () {
@@ -933,26 +861,16 @@ describe('security (directory nodes)', function () {
     });
 
     describe('directory-watch options (SEC-DIR-03, SEC-DIR-06)', function () {
-        const chokidarPath = require.resolve('chokidar', { paths: [SRC] });
-        let realChokidar;
+        let chokidar;
         let watches;
 
         beforeEach(function () {
-            require(chokidarPath);
-            realChokidar = require.cache[chokidarPath].exports;
-            watches = [];
-            require.cache[chokidarPath].exports = {
-                watch: (target, options) => {
-                    watches.push({ target, options });
-                    const watcher = new EventEmitter();
-                    watcher.close = () => Promise.resolve();
-                    return watcher;
-                },
-            };
+            chokidar = stubChokidar();
+            watches = chokidar.watches;
         });
 
         afterEach(function () {
-            require.cache[chokidarPath].exports = realChokidar;
+            chokidar.restore();
         });
 
         it('SEC-DIR-06 [fixed] the dead useFsEvents option is gone; symlinks are not followed and polling keeps its old interval by default', async function () {

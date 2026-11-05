@@ -7,6 +7,8 @@
 const os = require('os');
 const path = require('path');
 
+// Codes added to previously uncoded errors keep their message as status text, so Status-node
+// consumers see the same text as before.
 function createError(message, code) {
     const err = new Error(message);
     err.code = code;
@@ -242,8 +244,8 @@ async function assertTreeWithinLimit(fs, p, limit, shouldStop) {
     } catch {
         return;
     }
-    let count = 1;
     if (!stats.isDirectory()) return;
+    let count = 1;
     const pending = [p];
     while (pending.length) {
         if (shouldStop && shouldStop()) return;
@@ -264,12 +266,10 @@ async function assertTreeWithinLimit(fs, p, limit, shouldStop) {
 
 module.exports = {
     createError,
-    isWithin,
     windowsPathKind,
     assertAllowedWindowsPath,
     resolveBase,
     preparePath,
-    realLocation,
     assertRealInBase,
     assertNotProtected,
     parseLimit,

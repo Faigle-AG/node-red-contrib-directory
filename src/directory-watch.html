@@ -81,17 +81,36 @@
                 })
                 .trigger('change');
 
+            // Advanced: options added by the security fixes. Collapsed, but opened automatically
+            // when any of them differs from its default, so non-default settings are never hidden.
+            const advancedDefaults = { followSymlinks: false, usePolling: true, pollInterval: 100 };
+            const node = this;
+            const $advanced = $('#node-advanced');
+            const $toggle = $('#node-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $toggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $toggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    return (
+                        node[key] !== undefined &&
+                        String(node[key]) !== String(advancedDefaults[key])
+                    );
+                }),
+            );
+
             $('#node-input-usePolling')
                 .on('change', function () {
                     if ($(this).is(':checked')) $('#row-pollInterval').show();
                     else $('#row-pollInterval').hide();
-                })
-                .trigger('change');
-
-            $('#node-input-followSymlinks')
-                .on('change', function () {
-                    if ($(this).is(':checked')) $('#row-followSymlinks-warning').show();
-                    else $('#row-followSymlinks-warning').hide();
                 })
                 .trigger('change');
         },
@@ -215,20 +234,30 @@
                     On start ignore files in folder
                 </label>
             </div>
+        </fieldset>
 
+        <div class="form-row">
+            <label for="node-input-target">
+                <i class="fa fa-arrow-right"></i>
+                Target
+            </label>
+            <input type="text" id="node-input-target" />
+            <input type="hidden" id="node-input-targetType" />
+        </div>
+
+        <div class="form-row">
+            <a href="#" id="node-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-advanced" style="display: none">
             <div class="form-row flex-checkbox-row">
                 <input type="checkbox" id="node-input-followSymlinks" />
                 <label for="node-input-followSymlinks">
                     <i class="fa fa-link"></i>
                     Follow symlinks
                 </label>
-            </div>
-
-            <div class="form-tips" id="row-followSymlinks-warning">
-                <b>Warning:</b>
-                With Depth 1 or more, anyone who can create a symlink in the watched folder can make
-                the node report (and watch) files outside it, and a link to a parent folder
-                multiplies the watched tree.
             </div>
 
             <div class="form-row flex-checkbox-row">
@@ -246,15 +275,6 @@
                 </label>
                 <input type="number" id="node-input-pollInterval" min="1" step="1" />
             </div>
-        </fieldset>
-
-        <div class="form-row">
-            <label for="node-input-target">
-                <i class="fa fa-arrow-right"></i>
-                Target
-            </label>
-            <input type="text" id="node-input-target" />
-            <input type="hidden" id="node-input-targetType" />
         </div>
     </div>
 </script>
@@ -269,7 +289,7 @@ A node that watches a directory to detect added, changed, and deleted files or d
 - **Source Path** _string | flow | global | env | JSONata_ \
   Path of the directory to watch.
 
-- **Output To** _msg | flow | global_ \
+- **Target** _msg | flow | global_ \
   The property where the complete watch event object will be stored. Defaults to `msg.file`.
 
 - **Events** _checkboxes_ \
@@ -296,17 +316,6 @@ A node that watches a directory to detect added, changed, and deleted files or d
 
 - **On start ignore files in folder** _boolean_ \
   If enabled, existing files in the directory will be ignored when the node starts.
-
-- **Follow symlinks** _boolean_ \
-  Off by default: a symbolic link inside the watched folder, to a file or to a directory, is reported as one entry with `filetype` `file` (under **Files**) and the stats of the link itself (`stats.isSymbolicLink()` is `true`); delete events of links also say `file`. The watcher does not descend into a linked directory, and changes to the content behind a link are not reported, only changes to the link. A watched folder that is itself a symlink to a directory is watched as before. Enable it only for a folder that untrusted parties cannot write to.
-
-    > **Warning:** With **Follow symlinks** and **Depth** 1 or more, a symlink in the watched folder makes the node report files outside it, and a link to a parent folder multiplies the watched tree.
-
-- **Use polling** _boolean_ \
-  On by default, as before: the watcher checks every entry by `stat` polling, which also works on network shares and container bind mounts where native file events are missing. CPU and I/O grow with the number of watched entries. Turn it off on local disks to use native events.
-
-- **Poll interval** _number_ \
-  Milliseconds between polls of each entry when polling, default `100`. Binary files are polled at least every 1000 ms.
 
 ---
 
@@ -348,5 +357,13 @@ The node has no input; errors are reported via `node.error` without a triggering
 
 - An invalid ignore pattern is reported once at deploy (status `Error : …`) and the node does not watch.
 - Watcher errors are reported the same way.
+
+### Advanced
+
+- **Follow symlinks**: off by default. A symbolic link inside the watched folder, to a file or a directory, is then reported as one `file` entry with the stats of the link itself (`stats.isSymbolicLink()` is `true`); nothing behind it is watched or reported. A watched folder that is itself a symlink is watched as before.
+- **Use polling**: on by default. Polling also works on network shares and container bind mounts, but costs a `stat` per watched entry every **Poll interval**. Turn it off on local disks to use native events.
+- **Poll interval**: milliseconds between polls, default `100`; binary files are polled at least every 1000 ms.
+
+> **Warning:** With **Follow symlinks** and **Depth** 1 or more, anyone who can create a symlink in the watched folder can make the node report and watch files outside it.
 </script>
 <!-- @formatter:on -->

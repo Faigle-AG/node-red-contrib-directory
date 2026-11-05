@@ -1,5 +1,5 @@
-// The types each typed field offers in the editor (Phase 2.9). A configured type outside these
-// fails clearly before anything is read or changed.
+// The types each typed field offers in the editor. A configured type outside these fails clearly
+// before anything is read or changed.
 const TYPES = {
     source: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
     destination: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
@@ -13,15 +13,7 @@ module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
     const guard = require('./lib/path-guard');
-
-    // Codes added to previously uncoded errors keep their message as status text,
-    // so Status-node consumers see the same text as before.
-    function createError(message, code) {
-        const err = new Error(message);
-        err.code = code;
-        Object.defineProperty(err, 'statusText', { value: message });
-        return err;
-    }
+    const { createError } = guard;
 
     function DirectoryTransferNode(config) {
         RED.nodes.createNode(this, config);
@@ -93,7 +85,7 @@ module.exports = function (RED) {
 
                 if (srcPath === dstPath) {
                     node.log('Source and Destination path are the same');
-                    finishAction('Ignored', srcPath, dstPath);
+                    finishAction('Ignored');
                     return;
                 }
 
@@ -141,7 +133,7 @@ module.exports = function (RED) {
                     case 'copy':
                         if (!(await copyTree())) return finishClosed();
                         msg.file = { ...msg.file, ...file };
-                        finishAction(`Copied ${path.basename(srcPath)}`, srcPath, dstPath);
+                        finishAction(`Copied ${path.basename(srcPath)}`);
                         break;
 
                     case 'move':
@@ -159,7 +151,7 @@ module.exports = function (RED) {
                             });
                         }
                         msg.file = { ...msg.file, ...file };
-                        finishAction(`Moved ${path.basename(srcPath)}`, srcPath, dstPath);
+                        finishAction(`Moved ${path.basename(srcPath)}`);
                         break;
                 }
 
@@ -185,4 +177,3 @@ module.exports = function (RED) {
 };
 
 module.exports.TYPES = TYPES;
-module.exports.DEFAULT_MAX_ENTRIES = DEFAULT_MAX_ENTRIES;

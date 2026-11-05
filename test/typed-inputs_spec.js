@@ -1,24 +1,20 @@
 'use strict';
 
-const assert = require('assert/strict');
-const fs = require('fs');
-const path = require('path');
-const vm = require('vm');
-const Module = require('module');
-const { EventEmitter } = require('events');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const helper = require('node-red-node-test-helper');
 const directoryWatchNode = require('../src/directory-watch.js');
+const { loadEditor } = require('./helpers/editor');
+const { settle, stubChokidar } = require('./helpers/harness');
+const { loadConfined, startSandbox, endSandbox } = require('./helpers/sandbox');
 
 helper.init(require.resolve('node-red'));
 
-// Phase 2.9: the typed fields of the directory nodes. T1 pins what each editor offers, T2 checks
-// that each runtime allows exactly those types, T3 evaluates every offered type, T4 rejects any
-// other type before anything starts, T5 pins the defaults of flows saved without the fields, and
-// the watcher evaluates its source asynchronously.
-
-const SRC = path.join(__dirname, '../src');
-const RUN_ID = process.env.TEST_RUN_ID || `${Date.now()}-${process.pid}`;
-const ROOT = path.join(__dirname, 'data', 'typed-inputs', RUN_ID);
+// The typed fields of the directory nodes. T1 pins what each editor offers, T2 checks that each
+// runtime allows exactly those types, T3 evaluates every offered type, T4 rejects any other type
+// before anything starts, T5 pins the defaults of flows saved without the fields, and the watcher
+// evaluates its source asynchronously.
 
 const VALUE = ['msg', 'flow', 'global', 'str', 'jsonata', 'env'];
 const TARGET = ['msg', 'flow', 'global'];
@@ -27,126 +23,23 @@ const EVENT_SOURCE = ['flow', 'global', 'str', 'jsonata', 'env'];
 // What each editor offers: the types in order, the selected default type, and the saved defaults
 // of the value and of its type field.
 const EDITORS = {
-    'directory-action.html': {
-        'directory-action': {
-            source: { types: VALUE, default: 'str', value: '', type: 'str' },
-            property: { types: TARGET, default: 'msg', value: 'file.content', type: 'msg' },
-        },
+    'directory-action': {
+        source: { types: VALUE, default: 'str', value: '', type: 'str' },
+        property: { types: TARGET, default: 'msg', value: 'file.content', type: 'msg' },
     },
-    'directory-transfer.html': {
-        'directory-transfer': {
-            source: { types: VALUE, default: 'str', value: '', type: 'str' },
-            destination: { types: VALUE, default: 'str', value: '', type: 'str' },
-        },
+    'directory-transfer': {
+        source: { types: VALUE, default: 'str', value: '', type: 'str' },
+        destination: { types: VALUE, default: 'str', value: '', type: 'str' },
     },
-    'directory-watch.html': {
-        'directory-watch': {
-            source: { types: EVENT_SOURCE, default: 'str', value: '', type: 'str' },
-            target: { types: TARGET, default: 'msg', value: 'file', type: 'msg' },
-            ignoredFiles: { types: ['re'], default: 're', value: '', type: 're' },
-        },
+    'directory-watch': {
+        source: { types: EVENT_SOURCE, default: 'str', value: '', type: 'str' },
+        target: { types: TARGET, default: 'msg', value: 'file', type: 'msg' },
+        ignoredFiles: { types: ['re'], default: 're', value: '', type: 're' },
     },
 };
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
-
-// Runs an editor's registration script and its oneditprepare against a recording jQuery stub, and
-// returns the registered definition and every typedInput it creates, by field.
-function loadEditor(file, nodeType) {
-    const html = fs.readFileSync(path.join(SRC, file), 'utf8');
-    const registered = new Map();
-    const inputs = {};
-    const element = (selector) =>
-        new Proxy(function () {}, {
-            get(target, prop) {
-                if (prop === 'selector') return selector;
-                if (prop === 'typedInput') {
-                    return (options) => {
-                        inputs[selector.replace('#node-input-', '')] = {
-                            // Copied into this realm: the editor script runs in its own.
-                            types: Array.from(options.types),
-                            default: options.default,
-                            typeField: options.typeField && options.typeField.selector,
-                        };
-                        return element(selector);
-                    };
-                }
-                if (prop === 'val') return () => '';
-                if (prop === 'prop' || prop === 'is') return () => false;
-                return () => element(selector);
-            },
-            apply: () => element(selector),
-        });
-    const anything = () =>
-        new Proxy(function () {}, { get: () => anything(), apply: () => anything() });
-    const RED = {
-        nodes: { registerType: (type, definition) => registered.set(type, definition) },
-        validators: anything(),
-        _: (key) => key,
-    };
-    for (const [, source] of html.matchAll(/<script type="text\/javascript">([\s\S]*?)<\/script>/g))
-        vm.runInNewContext(source, { RED, $: (selector) => element(String(selector)) });
-    const definition = registered.get(nodeType);
-    const self = Object.fromEntries(
-        Object.entries(definition.defaults).map(([key, spec]) => [key, spec.value]),
-    );
-    definition.oneditprepare.call(self);
-    return { definition, inputs };
-}
-
-// directory-action and directory-transfer get their own `fs`: a facade whose `promises` has only
-// the functions they use, as in close_spec.js. Every facade call is checked against the active test
-// fixture. With no fixture (outside a test, or after a test's nodes are unloaded, as for a late
-// continuation) it fails. Within one, a call with any path outside the case root is recorded and
-// rejected before the real function runs, whether or not the test counts calls.
-const FS_OPERATIONS = ['mkdir', 'rm', 'rmdir', 'opendir', 'cp', 'rename', 'realpath', 'lstat'];
-const TWO_PATHS = new Set(['cp', 'rename']);
-let fixture = null;
-const nodeFs = {
-    promises: Object.fromEntries(
-        FS_OPERATIONS.map((name) => [name, (...args) => facadeCall(name, args)]),
-    ),
-};
-
-function facadeCall(name, args) {
-    if (!fixture) throw new Error(`fs.promises.${name} called outside an active test fixture`);
-    const { root } = fixture;
-    const paths = TWO_PATHS.has(name) ? args.slice(0, 2) : args.slice(0, 1);
-    const rejected = paths
-        .map((target) => path.resolve(String(target)))
-        .filter((resolved) => resolved !== root && !resolved.startsWith(root + path.sep));
-    if (rejected.length) {
-        fixture.outside.push(`${name} ${rejected.join(' ')}`);
-        throw new Error(`fs.promises.${name} outside the test root: ${rejected.join(', ')}`);
-    }
-    if (fixture.calls) fixture.calls.push(name);
-    return fs.promises[name](...args);
-}
-
-// Confines the nodes' filesystem calls to root until endFixture(), which returns the outside
-// attempts recorded meanwhile.
-function startFixture(root) {
-    fixture = { root, outside: [], calls: null };
-}
-
-function endFixture() {
-    const outside = fixture ? fixture.outside : [];
-    fixture = null;
-    return outside;
-}
-
-function loadNodeModule(file) {
-    const filename = require.resolve(file);
-    const mod = new Module(filename, module);
-    mod.filename = filename;
-    const load = Module.createRequire(filename);
-    mod.require = (id) => (id === 'fs' ? nodeFs : load(id));
-    mod._compile(fs.readFileSync(filename, 'utf8'), filename);
-    return mod.exports;
-}
-
-const directoryActionNode = loadNodeModule('../src/directory-action.js');
-const directoryTransferNode = loadNodeModule('../src/directory-transfer.js');
+const directoryActionNode = loadConfined('directory-action.js');
+const directoryTransferNode = loadConfined('directory-transfer.js');
 
 const RUNTIME = {
     'directory-action': directoryActionNode.TYPES,
@@ -170,70 +63,62 @@ function run(node, msg) {
     });
 }
 
-describe('typed inputs (Phase 2.9)', function () {
-    after(function () {
-        fs.rmSync(ROOT, { recursive: true, force: true });
-    });
-
+describe('typed inputs', function () {
     this.timeout(10000);
 
     describe('T1 editor pins and T2 runtime parity', function () {
-        for (const [file, nodes] of Object.entries(EDITORS)) {
-            for (const [nodeType, fields] of Object.entries(nodes)) {
-                describe(nodeType, function () {
-                    const { definition, inputs } = loadEditor(file, nodeType);
+        for (const [nodeType, fields] of Object.entries(EDITORS)) {
+            describe(nodeType, function () {
+                const { html, definitions, prepare } = loadEditor(`${nodeType}.html`);
+                const definition = definitions.get(nodeType);
+                const { inputs } = prepare(nodeType);
 
-                    it('creates exactly the expected typed inputs', function () {
-                        assert.deepEqual(Object.keys(inputs).sort(), Object.keys(fields).sort());
+                it('creates exactly the expected typed inputs', function () {
+                    assert.deepEqual(Object.keys(inputs).sort(), Object.keys(fields).sort());
+                });
+
+                for (const [field, expected] of Object.entries(fields)) {
+                    it(`${field}: offered types, default type, type field and saved defaults`, function () {
+                        assert.deepEqual(inputs[field].types, expected.types);
+                        assert.equal(inputs[field].default, expected.default);
+                        assert.equal(inputs[field].typeField, `${field}Type`);
+                        assert.match(html, new RegExp(`id="node-input-${field}Type"`));
+                        assert.equal(definition.defaults[field].value, expected.value);
+                        assert.equal(definition.defaults[`${field}Type`].value, expected.type);
+                        assert.ok(expected.types.includes(expected.type));
                     });
 
-                    for (const [field, expected] of Object.entries(fields)) {
-                        it(`${field}: offered types, default type, type field and saved defaults`, function () {
-                            assert.deepEqual(inputs[field].types, expected.types);
-                            assert.equal(inputs[field].default, expected.default);
-                            assert.equal(inputs[field].typeField, `#node-input-${field}Type`);
-                            assert.equal(definition.defaults[field].value, expected.value);
-                            assert.equal(definition.defaults[`${field}Type`].value, expected.type);
-                        });
-
-                        it(`${field}: the runtime allows exactly the offered types`, function () {
-                            assert.deepEqual(
-                                [...RUNTIME[nodeType][field]].sort(),
-                                [...expected.types].sort(),
-                            );
-                        });
-                    }
-                });
-            }
+                    it(`${field}: the runtime allows exactly the offered types`, function () {
+                        assert.deepEqual(
+                            [...RUNTIME[nodeType][field]].sort(),
+                            [...expected.types].sort(),
+                        );
+                    });
+                }
+            });
         }
     });
 
     describe('directory-action and directory-transfer', function () {
+        let sandbox;
         let root;
 
         beforeEach(function (done) {
-            root = path.join(ROOT, `case-${Math.random().toString(36).slice(2)}`);
-            fs.mkdirSync(path.join(root, 'listed'), { recursive: true });
+            sandbox = startSandbox('dir-typed-');
+            root = sandbox.root;
+            fs.mkdirSync(path.join(root, 'listed'));
             fs.writeFileSync(path.join(root, 'listed', 'a.txt'), 'a');
             process.env.TYPED_29_PATH = path.join(root, 'listed');
-            startFixture(root);
             helper.startServer(done);
         });
 
-        afterEach(function (done) {
+        afterEach(async function () {
             delete process.env.TYPED_29_PATH;
-            helper.unload().then(() =>
-                helper.stopServer(() => {
-                    // Only now, after unload: any later filesystem call of these nodes is refused.
-                    const outside = endFixture();
-                    fs.rmSync(root, { recursive: true, force: true });
-                    done(
-                        outside.length
-                            ? new Error(`fs outside the test root: ${outside}`)
-                            : undefined,
-                    );
-                }),
-            );
+            await helper.unload();
+            await new Promise((resolve) => helper.stopServer(resolve));
+            // Only now, after unload: any later filesystem call of these nodes is refused.
+            const outside = endSandbox();
+            assert.deepEqual(outside, [], 'fs calls outside the sandbox');
         });
 
         const wired = (node) => [
@@ -326,7 +211,15 @@ describe('typed inputs (Phase 2.9)', function () {
                     const n1 = helper.getNode('n1');
                     const result = await run(n1, {});
                     const written = type === 'msg' ? result.msg.out : n1.context()[type].get('out');
-                    assert.deepEqual(written.contents, ['a.txt']);
+                    assert.deepEqual(written, {
+                        filetype: 'directory',
+                        path: listed,
+                        dir: root,
+                        name: 'listed',
+                        base: 'listed',
+                        ext: '',
+                        contents: ['a.txt'],
+                    });
                 });
             }
         });
@@ -345,11 +238,11 @@ describe('typed inputs (Phase 2.9)', function () {
                             propertyType: 'msg',
                         }),
                     );
-                    fixture.calls = [];
+                    sandbox.calls = [];
                     const result = await run(helper.getNode('n1'), {});
                     assert.equal(result.err.code, 'INVALID_CONFIGURATION');
                     assert.equal(result.err.message, `Source type '${type}' is not supported`);
-                    assert.deepEqual(fixture.calls, []);
+                    assert.deepEqual(sandbox.calls, []);
                 });
 
                 for (const field of ['source', 'destination']) {
@@ -366,7 +259,7 @@ describe('typed inputs (Phase 2.9)', function () {
                                 recursive: true,
                             }),
                         );
-                        fixture.calls = [];
+                        sandbox.calls = [];
                         const result = await run(helper.getNode('n1'), {});
                         const label = field === 'source' ? 'Source' : 'Destination';
                         assert.equal(result.err.code, 'INVALID_CONFIGURATION');
@@ -374,7 +267,7 @@ describe('typed inputs (Phase 2.9)', function () {
                             result.err.message,
                             `${label} type '${type}' is not supported`,
                         );
-                        assert.deepEqual(fixture.calls, []);
+                        assert.deepEqual(sandbox.calls, []);
                     });
                 }
             }
@@ -392,99 +285,55 @@ describe('typed inputs (Phase 2.9)', function () {
                             propertyType: type,
                         }),
                     );
-                    fixture.calls = [];
+                    sandbox.calls = [];
                     const result = await run(helper.getNode('n1'), {});
                     assert.equal(result.err.code, undefined);
                     assert.equal(result.err.message, `Unsupported target property type: ${type}`);
-                    assert.deepEqual(fixture.calls, []);
+                    assert.deepEqual(sandbox.calls, []);
                     assert.equal(fs.existsSync(path.join(root, 'made')), false);
                 });
             }
 
-            it('the static paths of a dynamic node are not checked', async function () {
-                await helper.load(directoryActionNode, [
-                    { id: 'f1', type: 'tab' },
-                    {
-                        id: 'n1',
-                        z: 'f1',
-                        type: 'directory-action',
-                        dynamic: true,
-                        sourceType: 'foo',
-                        property: 'out',
-                        propertyType: 'msg',
-                        wires: [['out']],
-                    },
-                    { id: 'out', type: 'helper', z: 'f1' },
-                ]);
-                const result = await run(helper.getNode('n1'), {
-                    file: { action: 'list', path: path.join(root, 'listed') },
+            for (const [type, file] of [
+                ['directory-action', { action: 'list', path: 'listed' }],
+                ['directory-transfer', { action: 'copy', source: 'listed', destination: 'copied' }],
+            ]) {
+                it(`the static paths of a dynamic ${type} are not checked`, async function () {
+                    await helper.load(
+                        type === 'directory-action' ? directoryActionNode : directoryTransferNode,
+                        wired({
+                            type,
+                            dynamic: true,
+                            sourceType: 'foo',
+                            destinationType: 'foo',
+                            property: 'out',
+                            propertyType: 'msg',
+                        }),
+                    );
+                    const absolute = Object.fromEntries(
+                        Object.entries(file).map(([key, value]) => [
+                            key,
+                            key === 'action' ? value : path.join(root, value),
+                        ]),
+                    );
+                    const result = await run(helper.getNode('n1'), {
+                        file: { ...absolute, recursive: true },
+                    });
+                    assert.ok(result.msg, `ran: ${result.err && result.err.message}`);
+                    if (type === 'directory-action') {
+                        assert.deepEqual(result.msg.out.contents, ['a.txt']);
+                    } else {
+                        assert.deepEqual(fs.readdirSync(path.join(root, 'copied')), ['a.txt']);
+                    }
                 });
-                assert.deepEqual(result.msg.out.contents, ['a.txt']);
-            });
-
-            it('the static paths of a dynamic transfer are not checked', async function () {
-                await helper.load(directoryTransferNode, [
-                    { id: 'f1', type: 'tab' },
-                    {
-                        id: 'n1',
-                        z: 'f1',
-                        type: 'directory-transfer',
-                        dynamic: true,
-                        sourceType: 'foo',
-                        destinationType: 'foo',
-                        wires: [['out']],
-                    },
-                    { id: 'out', type: 'helper', z: 'f1' },
-                ]);
-                const result = await run(helper.getNode('n1'), {
-                    file: {
-                        action: 'copy',
-                        source: path.join(root, 'listed'),
-                        destination: path.join(root, 'copied'),
-                        recursive: true,
-                    },
-                });
-                assert.ok(result.msg, `copied: ${result.err && result.err.message}`);
-                assert.deepEqual(fs.readdirSync(path.join(root, 'copied')), ['a.txt']);
-            });
-        });
-
-        describe('T5 flows saved without the typed fields', function () {
-            it('directory-action defaults to a string source and msg.payload', async function () {
-                await helper.load(
-                    directoryActionNode,
-                    wired({
-                        type: 'directory-action',
-                        action: 'list',
-                        source: path.join(root, 'listed'),
-                    }),
-                );
-                const result = await run(helper.getNode('n1'), {});
-                assert.deepEqual(result.msg.payload.contents, ['a.txt']);
-            });
-
-            it('directory-transfer defaults to string paths', async function () {
-                await helper.load(
-                    directoryTransferNode,
-                    wired({
-                        type: 'directory-transfer',
-                        action: 'copy',
-                        source: path.join(root, 'listed'),
-                        destination: path.join(root, 'copied'),
-                        recursive: true,
-                    }),
-                );
-                const result = await run(helper.getNode('n1'), {});
-                assert.ok(result.msg, `copied: ${result.err && result.err.message}`);
-            });
+            }
         });
     });
 
     describe('directory-watch source (asynchronous evaluation)', function () {
-        const chokidarPath = require.resolve('chokidar', { paths: [SRC] });
-        let realChokidar;
-        let watches;
+        let chokidar;
         let held;
+        const watches = () => chokidar.watches.map((watch) => watch.target);
 
         // A context store whose reads the test can hold: with `held` set, each get waits in it.
         function holdingStore() {
@@ -525,24 +374,14 @@ describe('typed inputs (Phase 2.9)', function () {
         });
 
         beforeEach(function (done) {
-            require(chokidarPath);
-            realChokidar = require.cache[chokidarPath].exports;
-            watches = [];
+            chokidar = stubChokidar();
             held = null;
-            require.cache[chokidarPath].exports = {
-                watch: (target) => {
-                    watches.push(target);
-                    const watcher = new EventEmitter();
-                    watcher.close = () => Promise.resolve();
-                    return watcher;
-                },
-            };
             process.env.TYPED_29_WATCH = '/watched/env';
             helper.startServer(done);
         });
 
         afterEach(function (done) {
-            require.cache[chokidarPath].exports = realChokidar;
+            chokidar.restore();
             delete process.env.TYPED_29_WATCH;
             helper.unload().then(() => helper.stopServer(done));
         });
@@ -585,41 +424,33 @@ describe('typed inputs (Phase 2.9)', function () {
             return seen;
         }
 
+        // Deploys a watcher whose source is read from the slow store, held by the test.
+        const deploySlow = () =>
+            deploy({ source: '#:(slow)::dir', sourceType: 'flow' }, { dir: '/watched/slow' });
+
         describe('T3 every offered type starts the watcher on its value', function () {
-            const cases = {
-                str: [{ source: '/watched/str' }, '/watched/str'],
-                env: [{ source: 'TYPED_29_WATCH' }, '/watched/env'],
-                flow: [{ source: 'dir' }, '/watched/flow', { dir: '/watched/flow' }],
-                global: [{ source: 'dir' }, '/watched/global', { dir: '/watched/global' }],
-                jsonata: [{ source: '"/watched/jsonata"' }, '/watched/jsonata'],
-            };
-            for (const [type, [watch, expected, values]] of Object.entries(cases)) {
-                it(type, async function () {
+            const cases = [
+                ['str', { source: '/watched/str' }, '/watched/str'],
+                ['env', { source: 'TYPED_29_WATCH' }, '/watched/env'],
+                ['flow', { source: 'dir' }, '/watched/flow', { dir: '/watched/flow' }],
+                ['global', { source: 'dir' }, '/watched/global', { dir: '/watched/global' }],
+                ['jsonata', { source: '"/watched/jsonata"' }, '/watched/jsonata'],
+                ['flow', { source: '#:(slow)::dir' }, '/watched/slow', { dir: '/watched/slow' }],
+                ['global', { source: '#:(slow)::dir' }, '/watched/slow', { dir: '/watched/slow' }],
+                // JSONata is evaluated without a message, as before.
+                [
+                    'jsonata',
+                    { source: '$exists($) ? "/watched/with-message" : "/watched/no-message"' },
+                    '/watched/no-message',
+                ],
+            ];
+            for (const [type, watch, expected, values] of cases) {
+                it(`${type} ${watch.source}`, async function () {
                     await deploy({ ...watch, sourceType: type }, values);
                     await settle();
-                    assert.deepEqual(watches, [path.normalize(expected)]);
+                    assert.deepEqual(watches(), [path.normalize(expected)]);
                 });
             }
-
-            for (const type of ['flow', 'global']) {
-                it(`${type} from an asynchronous store`, async function () {
-                    await deploy(
-                        { source: '#:(slow)::dir', sourceType: type },
-                        { dir: '/watched/slow' },
-                    );
-                    await settle();
-                    assert.deepEqual(watches, [path.normalize('/watched/slow')]);
-                });
-            }
-
-            it('jsonata is evaluated without a message, as before', async function () {
-                await deploy({
-                    source: '$exists($) ? "/watched/with-message" : "/watched/no-message"',
-                    sourceType: 'jsonata',
-                });
-                await settle();
-                assert.deepEqual(watches, [path.normalize('/watched/no-message')]);
-            });
         });
 
         describe('T4 any other type fails at start-up and watches nothing', function () {
@@ -645,17 +476,15 @@ describe('typed inputs (Phase 2.9)', function () {
                     });
                     const seen = observe(n1);
                     await settle();
-                    assert.deepEqual(watches, []);
+                    assert.deepEqual(watches(), []);
                     assert.equal(seen.errors.length, 1);
                     assert.equal(seen.errors[0].message, message);
                     assert.equal(seen.errors[0].code, code);
                     assert.equal(seen.statuses.at(-1).text, `Error : ${message}`);
                 });
             }
-        });
 
-        describe('T4 an unused pattern is not checked', function () {
-            it('a blank ignoredFiles of an unoffered type still watches', async function () {
+            it('a blank ignoredFiles of an unoffered type is not checked and still watches', async function () {
                 const n1 = await deploy({
                     source: '/watched/str',
                     ignoredFiles: '',
@@ -663,7 +492,7 @@ describe('typed inputs (Phase 2.9)', function () {
                 });
                 const seen = observe(n1);
                 await settle();
-                assert.deepEqual(watches, [path.normalize('/watched/str')]);
+                assert.deepEqual(watches(), [path.normalize('/watched/str')]);
                 assert.equal(seen.errors.length, 0);
             });
         });
@@ -677,56 +506,44 @@ describe('typed inputs (Phase 2.9)', function () {
                     target: undefined,
                 });
                 await settle();
-                assert.deepEqual(watches, [path.normalize('/watched/legacy')]);
+                assert.deepEqual(watches(), [path.normalize('/watched/legacy')]);
             });
 
             it('a blank source still watches "."', async function () {
                 await deploy({ source: '', sourceType: 'str' });
                 await settle();
-                assert.deepEqual(watches, ['.']);
+                assert.deepEqual(watches(), ['.']);
             });
 
-            for (const [label, expression] of [
-                ['null', 'null'],
-                ['undefined', '$nothing'],
-                ['a number', '5'],
-                ['a boolean', 'true'],
+            for (const [label, expression, code] of [
+                ['null', 'null', 'ERR_INVALID_ARG_TYPE'],
+                ['undefined', '$nothing', 'ERR_INVALID_ARG_TYPE'],
+                ['a number', '5', 'ERR_INVALID_ARG_TYPE'],
+                ['a boolean', 'true', 'ERR_INVALID_ARG_TYPE'],
+                ['an invalid expression', '$$$(', undefined],
             ]) {
-                it(`a source that evaluates to ${label} fails at start-up and watches nothing`, async function () {
+                it(`a JSONata source that evaluates to ${label} fails at start-up and watches nothing`, async function () {
                     const n1 = await deploy({ source: expression, sourceType: 'jsonata' });
                     const seen = observe(n1);
                     await settle();
-                    assert.deepEqual(watches, []);
+                    assert.deepEqual(watches(), []);
                     assert.equal(seen.errors.length, 1);
-                    assert.equal(seen.errors[0].code, 'ERR_INVALID_ARG_TYPE');
+                    if (code) assert.equal(seen.errors[0].code, code);
                 });
             }
-
-            it('an invalid JSONata expression fails at start-up and watches nothing', async function () {
-                const n1 = await deploy({ source: '$$$(', sourceType: 'jsonata' });
-                const seen = observe(n1);
-                await settle();
-                assert.deepEqual(watches, []);
-                assert.equal(seen.errors.length, 1);
-            });
         });
 
         describe('a watcher that fails to start', function () {
-            for (const [label, watch, values] of [
+            for (const [label, start] of [
+                ['after an asynchronous evaluation', deploySlow],
                 [
-                    'after an asynchronous evaluation',
-                    { source: '#:(slow)::dir', sourceType: 'flow' },
-                    { dir: '/watched/slow' },
+                    'after a synchronous evaluation',
+                    () => deploy({ source: '/watched/str', sourceType: 'str' }),
                 ],
-                ['after a synchronous evaluation', { source: '/watched/str', sourceType: 'str' }],
             ]) {
                 it(`is reported once ${label}`, async function () {
-                    require.cache[chokidarPath].exports = {
-                        watch: () => {
-                            throw new Error('watch failed');
-                        },
-                    };
-                    const n1 = await deploy(watch, values);
+                    chokidar.error = new Error('watch failed');
+                    const n1 = await start();
                     const seen = observe(n1);
                     await settle();
                     assert.equal(seen.errors.length, 1);
@@ -740,17 +557,14 @@ describe('typed inputs (Phase 2.9)', function () {
             for (const outcome of ['resolves', 'rejects']) {
                 it(`an evaluation that ${outcome} after close starts no watcher and reports nothing`, async function () {
                     held = [];
-                    const n1 = await deploy(
-                        { source: '#:(slow)::dir', sourceType: 'flow' },
-                        { dir: '/watched/slow' },
-                    );
+                    const n1 = await deploySlow();
                     await settle();
                     assert.equal(held.length, 1);
                     await n1.close();
                     const seen = observe(n1);
                     held[0](outcome === 'rejects' ? new Error('store failed') : null);
                     await settle();
-                    assert.deepEqual(watches, []);
+                    assert.deepEqual(watches(), []);
                     assert.deepEqual(seen.statuses, []);
                     assert.deepEqual(seen.errors, []);
                 });
@@ -758,10 +572,7 @@ describe('typed inputs (Phase 2.9)', function () {
 
             it('close with no watcher yet completes through its own callback', async function () {
                 held = [];
-                const n1 = await deploy(
-                    { source: '#:(slow)::dir', sourceType: 'flow' },
-                    { dir: '/watched/slow' },
-                );
+                const n1 = await deploySlow();
                 await settle();
                 // The node's own close callback, called directly: it must complete, not throw.
                 const close = n1._closeCallbacks.find((callback) => callback.length === 2);
@@ -770,95 +581,20 @@ describe('typed inputs (Phase 2.9)', function () {
                 assert.equal(completed, 1);
                 held[0](null);
                 await settle();
-                assert.deepEqual(watches, []);
+                assert.deepEqual(watches(), []);
             });
 
             it('an evaluation that rejects while open fails at start-up and watches nothing', async function () {
                 held = [];
-                const n1 = await deploy(
-                    { source: '#:(slow)::dir', sourceType: 'flow' },
-                    { dir: '/watched/slow' },
-                );
+                const n1 = await deploySlow();
                 const seen = observe(n1);
                 await settle();
                 held[0](new Error('store failed'));
                 await settle();
-                assert.deepEqual(watches, []);
+                assert.deepEqual(watches(), []);
                 assert.equal(seen.errors.length, 1);
                 assert.equal(seen.errors[0].message, 'store failed');
             });
-        });
-    });
-
-    describe('fs facade (fixture controls)', function () {
-        // Spies stand in for the real functions, so these controls perform no filesystem I/O.
-        const root = path.join(ROOT, 'case-a');
-        const otherCase = path.join(ROOT, 'case-b', 'x');
-        const outsidePath = path.join(__dirname, 'outside');
-        let real;
-        let spyCalls;
-
-        beforeEach(function () {
-            real = {};
-            spyCalls = {};
-            for (const name of FS_OPERATIONS) {
-                real[name] = fs.promises[name];
-                spyCalls[name] = 0;
-                fs.promises[name] = () => (spyCalls[name] += 1);
-            }
-        });
-
-        afterEach(function () {
-            endFixture();
-            Object.assign(fs.promises, real);
-        });
-
-        it('with no active fixture, a node fs call fails and never reaches the real function', function () {
-            for (const name of FS_OPERATIONS) {
-                const inside = path.join(root, 'x');
-                const args = TWO_PATHS.has(name) ? [inside, path.join(root, 'y')] : [inside];
-                assert.throws(
-                    () => nodeFs.promises[name](...args),
-                    /outside an active test fixture/,
-                );
-                assert.equal(spyCalls[name], 0, name);
-            }
-        });
-
-        it("within a fixture, another case's root and the run outside it are rejected", function () {
-            startFixture(root);
-            for (const name of FS_OPERATIONS) {
-                for (const target of [otherCase, outsidePath]) {
-                    const args = TWO_PATHS.has(name) ? [target, path.join(root, 'y')] : [target];
-                    assert.throws(() => nodeFs.promises[name](...args), /outside the test root/);
-                }
-                assert.equal(spyCalls[name], 0, name);
-            }
-            nodeFs.promises.mkdir(path.join(root, 'inside'));
-            assert.equal(spyCalls.mkdir, 1);
-            assert.equal(endFixture().length, 2 * FS_OPERATIONS.length);
-        });
-
-        it('copy and move check both endpoints, and counting keeps confinement', function () {
-            startFixture(root);
-            fixture.calls = [];
-            const inside = path.join(root, 'in');
-            for (const name of ['cp', 'rename']) {
-                assert.throws(
-                    () => nodeFs.promises[name](inside, otherCase),
-                    /outside the test root/,
-                );
-                assert.throws(
-                    () => nodeFs.promises[name](outsidePath, inside),
-                    /outside the test root/,
-                );
-            }
-            nodeFs.promises.cp(inside, path.join(root, 'out'));
-            assert.equal(spyCalls.rename, 0);
-            assert.equal(spyCalls.cp, 1);
-            assert.deepEqual(fixture.calls, ['cp']);
-            assert.equal(endFixture().length, 4);
-            assert.throws(() => nodeFs.promises.opendir(inside), /outside an active test fixture/);
         });
     });
 });

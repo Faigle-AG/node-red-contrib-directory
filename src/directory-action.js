@@ -1,5 +1,5 @@
-// The types each typed field offers in the editor (Phase 2.9). A configured type outside these
-// fails clearly before anything is read or changed.
+// The types each typed field offers in the editor. A configured type outside these fails clearly
+// before anything is read or changed.
 const TYPES = {
     source: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
     property: ['msg', 'flow', 'global'],
@@ -15,15 +15,7 @@ module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
     const guard = require('./lib/path-guard');
-
-    // Codes added to previously uncoded errors keep their message as status text,
-    // so Status-node consumers see the same text as before.
-    function createError(message, code) {
-        const err = new Error(message);
-        err.code = code;
-        Object.defineProperty(err, 'statusText', { value: message });
-        return err;
-    }
+    const { createError } = guard;
 
     function DirectoryActionNode(config) {
         RED.nodes.createNode(this, config);
@@ -97,9 +89,8 @@ module.exports = function (RED) {
                     ext: parsed.ext,
                 };
 
-                const setOutputData = async (data) => {
-                    await node.setTypedProperty(node.property, node.propertyType, msg, data);
-                };
+                const setOutputData = (data) =>
+                    node.setTypedProperty(node.property, node.propertyType, msg, data);
 
                 if (!ACTIONS.includes(currentAction))
                     throw createError(`Unknown action: ${currentAction}`, 'INVALID_ACTION');
@@ -182,4 +173,3 @@ module.exports = function (RED) {
 };
 
 module.exports.TYPES = TYPES;
-module.exports.DEFAULT_MAX_ENTRIES = DEFAULT_MAX_ENTRIES;

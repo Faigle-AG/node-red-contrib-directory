@@ -113,6 +113,32 @@
             });
 
             $('#node-input-dynamic').trigger('change');
+
+            // Advanced: options added by the security fixes. Collapsed, but opened automatically
+            // when any of them differs from its default, so non-default settings are never hidden.
+            const advancedDefaults = { baseDir: '', maxEntries: 100000, allowUnc: false };
+            const node = this;
+            const $advanced = $('#node-advanced');
+            const $toggle = $('#node-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $toggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $toggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    return (
+                        node[key] !== undefined &&
+                        String(node[key]) !== String(advancedDefaults[key])
+                    );
+                }),
+            );
         },
     });
 </script>
@@ -184,29 +210,28 @@
             </div>
         </fieldset>
 
-        <fieldset class="node-red-fieldset">
-            <legend>Limits and access</legend>
+        <div class="form-row">
+            <label for="node-input-property">
+                <i class="fa fa-arrow-right"></i>
+                <span>Target</span>
+            </label>
+            <input type="text" id="node-input-property" />
+            <input type="hidden" id="node-input-propertyType" />
+        </div>
 
+        <div class="form-row">
+            <a href="#" id="node-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-advanced" style="display: none">
             <div class="form-row">
                 <label for="node-input-baseDir">
                     <i class="fa fa-lock"></i>
                     Base directory
                 </label>
-                <input
-                    type="text"
-                    id="node-input-baseDir"
-                    placeholder="Empty: any path the Node-RED user can access"
-                />
-            </div>
-
-            <div class="form-tips" id="directory-action-path-warning">
-                <b>Warning:</b>
-                With
-                <b>Load from msg.file</b>
-                enabled, or a Source path typed msg or JSONata, the message can name any directory
-                the Node-RED user can access, including its user directory. Set
-                <b>Base directory</b>
-                to keep every path inside one folder.
+                <input type="text" id="node-input-baseDir" placeholder="Empty: no restriction" />
             </div>
 
             <div class="form-row">
@@ -221,18 +246,9 @@
                 <input type="checkbox" id="node-input-allowUnc" />
                 <label for="node-input-allowUnc">
                     <i class="fa fa-globe"></i>
-                    Allow Windows network paths (\\server\share)
+                    Allow Windows network paths
                 </label>
             </div>
-        </fieldset>
-
-        <div class="form-row">
-            <label for="node-input-property">
-                <i class="fa fa-arrow-right"></i>
-                <span>Target</span>
-            </label>
-            <input type="text" id="node-input-property" />
-            <input type="hidden" id="node-input-propertyType" />
         </div>
     </div>
 </script>
@@ -244,10 +260,8 @@ A node to create, delete, or list the contents of directories on the file system
 
 ### Properties
 
-- **Output to** _msg | flow | global_ \
-  The property where the action result is stored.
-  - **Create / Delete**: `true` on success.
-  - **List Contents**: the complete directory metadata object, including `contents`.
+- **Target** _msg | flow | global_ \
+  The property where the action result is stored (see Outputs).
 
 - **Load from msg.file** _boolean_ \
   If enabled, the node ignores the static Directory Options and reads `msg.file.action`, `msg.file.path`, and, for Create/Delete, `msg.file.recursive`.
@@ -263,19 +277,6 @@ A node to create, delete, or list the contents of directories on the file system
   - **Create**: creates missing parent directories when enabled.
   - **Delete**: removes contained files and subdirectories when enabled.
   - **List Contents**: not used.
-
-- **Base directory** _string_ \
-  Optional. When set, relative paths are resolved against it and every path must stay inside it, also after symbolic links are resolved. Paths outside fail with `PATH_OUTSIDE_BASE` before anything is touched. Empty means no restriction.
-
-- **Max entries** _number_ \
-  Default `100000`. List Contents fails with `TOO_MANY_ENTRIES` when the directory has more names; a recursive Delete counts the whole tree first and removes nothing when it is larger. `0` means no limit.
-
-- **Allow Windows network paths** _boolean_ \
-  Windows only. UNC paths (`\\server\share`) are refused with `UNC_PATH_NOT_ALLOWED` unless this is enabled. Device paths (`\\?\`, `\\.\`, `NUL`, `COM1`, …) are always refused.
-
-> **Warning:** With **Load from msg.file**, or a Source path typed `msg` or JSONata, the message can name any directory the Node-RED user can access. Paths are not sandboxed unless **Base directory** is set; never pass untrusted paths without it.
-
-Delete always refuses the filesystem root, the home directory, the working directory, the Node-RED user directory and any directory that contains one of them (`PROTECTED_PATH`).
 
 ---
 
@@ -295,14 +296,9 @@ Delete always refuses the filesystem root, the home directory, the working direc
 
 ### Outputs
 
-- **configured output property** _object | boolean_ \
-  The value written to the configured **Output to** property.
-  - **Create / Delete**: `true` on success.
-  - **List Contents**: the directory metadata object described below, including `contents`.
-
-- **directory metadata** _object_ \
-  For **Create / Delete**, this metadata is merged into `msg.file`. \
-  For **List Contents**, it is written to the configured output property.
+- **Target** _boolean | object_ \
+  **Create / Delete**: `true` on success, and the directory metadata below is merged into `msg.file`. \
+  **List Contents**: the directory metadata, including `contents`.
 
   - **filetype** _string_ \
     The item type (`directory`).
@@ -330,16 +326,22 @@ Delete always refuses the filesystem root, the home directory, the working direc
 Failures go to Catch nodes as `msg.error`, with `msg.error.code` when available; nothing is sent on the output.
 
 - `DIRECTORY_PATH_MISSING`, `ACTION_MISSING`, `INVALID_ACTION`: incomplete or invalid request. The status shows the message.
-- `PATH_OUTSIDE_BASE`, `BASE_DIR_INVALID`: the path leaves the **Base directory**, or the base directory does not exist.
-- `PROTECTED_PATH`: delete of a protected directory (see above).
-- `TOO_MANY_ENTRIES`: more entries than **Max entries**; nothing was changed.
-- `UNC_PATH_NOT_ALLOWED`, `DEVICE_PATH_NOT_ALLOWED`: Windows network or device path.
 - Native filesystem codes, for example `ENOENT` when listing a missing directory, or `ENOTEMPTY` when deleting a non-empty directory without **Recursive**.
 
 Deleting a path that does not exist succeeds.
 
 ### Example
 
-With **Load from msg.file** enabled: `msg.file = { action: 'list', path: '/data/archive' }`. The result object, whose `contents` is an array of names, is written to **Output To**.
+With **Load from msg.file** enabled: `msg.file = { action: 'list', path: '/data/archive' }`. The result object, whose `contents` is an array of names, is written to **Target**.
+
+### Advanced
+
+- **Base directory**: optional. Relative paths are resolved against it, and every path must stay inside it, also after symbolic links are resolved; anything else fails with `PATH_OUTSIDE_BASE` before it is touched (`BASE_DIR_INVALID` when the folder is missing). Empty means no restriction.
+- **Max entries**: default `100000`, `0` = no limit. List Contents fails with `TOO_MANY_ENTRIES` when the directory has more names; a recursive Delete counts the tree first and removes nothing when it is larger.
+- **Allow Windows network paths**: Windows only. UNC paths (`\\server\share`) fail with `UNC_PATH_NOT_ALLOWED` unless enabled; device paths (`\\?\`, `\\.\`, `NUL`, `COM1`, …) always fail with `DEVICE_PATH_NOT_ALLOWED`.
+
+> **Warning:** With **Load from msg.file**, or a Source path typed `msg` or JSONata, the message can name any directory the Node-RED user can access. Paths are not sandboxed unless **Base directory** is set.
+
+Delete always refuses the filesystem root, the home directory, the working directory, the Node-RED user directory and any directory that contains one of them (`PROTECTED_PATH`). Operations are asynchronous.
 </script>
 <!-- @formatter:on -->

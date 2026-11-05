@@ -1,5 +1,5 @@
-// The types each typed field offers in the editor (Phase 2.9). A configured type outside these
-// fails clearly at start-up instead of being evaluated.
+// The types each typed field offers in the editor. A configured type outside these fails clearly
+// at start-up instead of being evaluated.
 const TYPES = {
     source: ['flow', 'global', 'str', 'jsonata', 'env'],
     target: ['msg', 'flow', 'global'],
@@ -98,22 +98,12 @@ module.exports = function (RED) {
             node.error(err);
         }
 
-        this.startListening = () => {
-            var awaitWriteConfig = false;
-            if (node.awaitWriteFinish) {
-                awaitWriteConfig = {
-                    stabilityThreshold: node.stabilityThreshold,
-                    pollInterval: 100,
-                };
-            }
-
+        function startListening() {
             let ignoreRegex = null;
             try {
                 if (node.ignoredFiles) ignoreRegex = new RegExp(node.ignoredFiles);
             } catch (err) {
-                node.status.failed('Error : ' + err.message);
-                node.error(err);
-                return;
+                return fail(err);
             }
             const normalizedTarget = withoutTrailingSeparator(node.source);
 
@@ -122,7 +112,9 @@ module.exports = function (RED) {
                 persistent: true,
                 depth: node.depth,
                 ignoreInitial: node.ignoreInitial,
-                awaitWriteFinish: awaitWriteConfig,
+                awaitWriteFinish: node.awaitWriteFinish
+                    ? { stabilityThreshold: node.stabilityThreshold, pollInterval: 100 }
+                    : false,
                 followSymlinks: node.followSymlinks,
                 usePolling: node.usePolling,
                 interval: node.pollInterval,
@@ -148,7 +140,7 @@ module.exports = function (RED) {
                     name: parsed.name,
                     base: parsed.base,
                     ext: parsed.ext,
-                    stats: stats ? stats : null,
+                    stats: stats || null,
                 };
             }
 
@@ -162,9 +154,7 @@ module.exports = function (RED) {
                     if (stopped) return;
                     node.send(msg);
                 } catch (err) {
-                    if (stopped) return;
-                    node.status.failed('Error : ' + err.message);
-                    node.error(err);
+                    if (!stopped) fail(err);
                 }
             }
 
@@ -194,11 +184,9 @@ module.exports = function (RED) {
             });
 
             watcher.on('error', (err) => {
-                if (stopped) return;
-                node.status.failed('Error : ' + err.message);
-                node.error(err);
+                if (!stopped) fail(err);
             });
-        };
+        }
 
         // Unsupported types fail before anything is evaluated or watched.
         if (!TYPES.source.includes(node.sourceType)) {
@@ -234,7 +222,7 @@ module.exports = function (RED) {
             if (err) return fail(err);
             try {
                 node.source = path.normalize(value);
-                node.startListening();
+                startListening();
             } catch (startErr) {
                 fail(startErr);
             }
@@ -250,4 +238,3 @@ module.exports = function (RED) {
 };
 
 module.exports.TYPES = TYPES;
-module.exports.DEFAULT_POLL_INTERVAL = DEFAULT_POLL_INTERVAL;

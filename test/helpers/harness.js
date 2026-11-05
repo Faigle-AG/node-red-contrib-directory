@@ -1,5 +1,8 @@
 'use strict';
 
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+
 // Sends one message to a loaded node and resolves with its first outcome:
 //   { msg, statuses }          when the wired output node receives a message;
 //   { err, errMsg, statuses }  when the node reports node.error(err, msg) / done(err).
@@ -76,6 +79,41 @@ function collect(helper, outputId, ms) {
     );
 }
 
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function deferred() {
+    let resolve, reject;
+    const promise = new Promise((a, b) => {
+        resolve = a;
+        reject = b;
+    });
+    return { promise, resolve, reject };
+}
 
-module.exports = { trigger, lastStatusText, collect, delay };
+// Lets awaited continuations and the helper's nextTick call events run.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+// Replaces the chokidar module the nodes load with a stub until restore(). Each watch() is recorded
+// in `watches` as { target, options, watcher }; the watcher is an EventEmitter the test drives, and
+// its close() returns `close()`. With `stub.error` set, watch() throws it.
+function stubChokidar(close = () => Promise.resolve()) {
+    const file = require.resolve('chokidar', { paths: [path.join(__dirname, '../../src')] });
+    require(file);
+    const cached = require.cache[file];
+    const real = cached.exports;
+    const stub = {
+        watches: [],
+        error: null,
+        restore: () => (cached.exports = real),
+    };
+    cached.exports = {
+        watch(target, options) {
+            if (stub.error) throw stub.error;
+            const watcher = new EventEmitter();
+            watcher.close = close;
+            stub.watches.push({ target, options, watcher });
+            return watcher;
+        },
+    };
+    return stub;
+}
+
+module.exports = { trigger, lastStatusText, collect, deferred, settle, stubChokidar };

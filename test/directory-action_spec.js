@@ -1,383 +1,233 @@
-const assert = require('assert/strict');
-const fs = require('fs');
-const path = require('path');
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const helper = require('node-red-node-test-helper');
 const directoryActionNode = require('../src/directory-action.js');
+const catchNode = require('@node-red/nodes/core/common/25-catch.js');
+const { trigger, lastStatusText } = require('./helpers/harness');
 
 helper.init(require.resolve('node-red'));
 
-const DATA_DIR = path.join(__dirname, 'data');
-const RUN_ID = process.env.TEST_RUN_ID || `${Date.now()}-${process.pid}`;
-const WORK_DIR = path.join(DATA_DIR, 'directory-action', RUN_ID);
-
-function ensureWorkDir() {
-    fs.mkdirSync(WORK_DIR, { recursive: true });
-}
-
-function resetTestDir(name) {
-    const dir = path.join(WORK_DIR, name);
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.mkdirSync(dir, { recursive: true });
-    return dir;
-}
-
-function cleanup() {
-    if (!process.env.KEEP_TEST_FILES) {
-        fs.rmSync(path.join(DATA_DIR, 'directory-action'), {
-            recursive: true,
-            force: true,
-        });
-    }
-}
-
 describe('directory-action node', function () {
+    let workDir;
+    const work = (...segments) => path.join(workDir, ...segments);
+
+    // Loads directory-action (n1) wired to a helper output node (out), plus `extraNodes`.
+    function load(config, extraNodes = []) {
+        return helper.load(
+            [directoryActionNode, catchNode],
+            [
+                { id: 'f1', type: 'tab' },
+                { id: 'n1', z: 'f1', type: 'directory-action', wires: [['out']], ...config },
+                { id: 'out', z: 'f1', type: 'helper' },
+                ...extraNodes.map((node) => ({ z: 'f1', ...node })),
+            ],
+        );
+    }
+
     beforeEach(function (done) {
-        ensureWorkDir();
+        workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dir-action-'));
+        fs.mkdirSync(work('src', 'sub'), { recursive: true });
+        fs.writeFileSync(work('src', 'a.txt'), 'a');
+        fs.mkdirSync(work('empty'));
         helper.startServer(done);
     });
 
-    afterEach(function (done) {
-        helper.unload();
-        helper.stopServer(function () {
-            cleanup();
-            done();
-        });
+    afterEach(async function () {
+        await helper.unload();
+        await new Promise((resolve) => helper.stopServer(resolve));
+        fs.rmSync(workDir, { recursive: true, force: true });
     });
 
-    it('loads with configured properties', function (done) {
-        const target = path.join(WORK_DIR, 'load-target');
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-action',
-                name: 'list test directory',
-                dynamic: false,
-                action: 'list',
-                source: target,
-                sourceType: 'str',
-                property: 'payload',
-                propertyType: 'msg',
-            },
-        ];
+    it('creates a directory with its parents and merges its metadata into msg.file', async function () {
+        const target = work('create', 'nested');
+        await load({ action: 'create', source: target, sourceType: 'str', property: 'payload' });
 
-        helper.load(directoryActionNode, flow, function () {
-            const n1 = helper.getNode('n1');
-            assert.equal(n1.name, 'list test directory');
-            assert.equal(n1.action, 'list');
-            assert.equal(n1.source, target);
-            assert.equal(n1.sourceType, 'str');
-            done();
+        const result = await trigger(helper, 'n1', 'out', {});
+
+        assert.ok(fs.statSync(target).isDirectory());
+        assert.equal(result.msg.payload, true);
+        assert.deepEqual(result.msg.file, {
+            filetype: 'directory',
+            path: target,
+            dir: work('create'),
+            name: 'nested',
+            base: 'nested',
+            ext: '',
         });
+        assert.equal(lastStatusText(result), 'Created nested');
     });
 
-    it('creates a configured directory recursively and emits metadata', function (done) {
-        const target = path.join(WORK_DIR, 'create', 'nested');
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-action',
-                action: 'create',
-                source: target,
-                sourceType: 'str',
-                property: 'payload',
-                propertyType: 'msg',
-                recursive: true,
-                wires: [['h1']],
-            },
-            { id: 'h1', type: 'helper' },
-        ];
+    it('lists the names in a directory, sorted, into the Target', async function () {
+        fs.writeFileSync(work('src', 'b.txt'), 'b');
+        await load({ action: 'list', source: work('src'), property: 'payload' });
 
-        helper.load(directoryActionNode, flow, function () {
-            const n1 = helper.getNode('n1');
-            const h1 = helper.getNode('h1');
+        const result = await trigger(helper, 'n1', 'out', {});
 
-            h1.on('input', function (msg) {
-                assert.equal(fs.existsSync(target), true);
-                assert.equal(fs.statSync(target).isDirectory(), true);
-                assert.equal(msg.payload, true);
-                assert.equal(msg.file.filetype, 'directory');
-                assert.equal(msg.file.path, path.normalize(target));
-                assert.equal(msg.file.dir, path.dirname(target));
-                assert.equal(msg.file.base, 'nested');
-                assert.equal(msg.file.name, 'nested');
-                done();
-            });
-
-            n1.receive({});
+        assert.deepEqual(result.msg.payload, {
+            filetype: 'directory',
+            path: work('src'),
+            dir: workDir,
+            name: 'src',
+            base: 'src',
+            ext: '',
+            contents: ['a.txt', 'b.txt', 'sub'],
         });
+        assert.equal(result.msg.file, undefined);
     });
 
-    it('lists configured directory contents', function (done) {
-        const target = resetTestDir('list');
-        fs.writeFileSync(path.join(target, 'b.txt'), 'b');
-        fs.writeFileSync(path.join(target, 'a.txt'), 'a');
-        fs.mkdirSync(path.join(target, 'subdir'));
+    it('legacy: a flow saved without Target and source type lists into msg.payload, merging msg.file', async function () {
+        await load({ action: 'list', source: work('src') });
 
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-action',
-                action: 'list',
-                source: target,
-                sourceType: 'str',
-                property: 'payload',
-                propertyType: 'msg',
-                wires: [['h1']],
-            },
-            { id: 'h1', type: 'helper' },
-        ];
+        const result = await trigger(helper, 'n1', 'out', { file: { keep: 1 } });
 
-        helper.load(directoryActionNode, flow, function () {
-            const n1 = helper.getNode('n1');
-            const h1 = helper.getNode('h1');
-
-            h1.on('input', function (msg) {
-                try {
-                    assert.deepEqual([...msg.payload.contents].sort(), [
-                        'a.txt',
-                        'b.txt',
-                        'subdir',
-                    ]);
-                    assert.equal(msg.payload.filetype, 'directory');
-                    assert.equal(msg.payload.path, path.normalize(target));
-                    assert.equal(msg.payload.dir, path.dirname(target));
-                    assert.equal(msg.payload.base, 'list');
-                    assert.equal(msg.payload.name, 'list');
-                    assert.equal(msg.file, undefined);
-                    done();
-                } catch (err) {
-                    done(err);
-                }
-            });
-
-            n1.receive({});
-        });
+        assert.deepEqual(result.msg.payload.contents, ['a.txt', 'sub']);
+        assert.equal(result.msg.payload.keep, 1);
+        assert.equal(result.msg.payload.filetype, 'directory');
+        assert.deepEqual(result.msg.file, { keep: 1 }, 'list does not assign msg.file');
+        assert.equal(lastStatusText(result), 'Listed 2 items');
     });
 
-    it('deletes a configured directory recursively', function (done) {
-        const target = resetTestDir('delete');
-        fs.writeFileSync(path.join(target, 'file.txt'), 'content');
-        fs.mkdirSync(path.join(target, 'nested'));
-        fs.writeFileSync(path.join(target, 'nested', 'child.txt'), 'content');
+    it('deletes a directory recursively', async function () {
+        await load({ action: 'delete', source: work('src'), property: 'payload' });
 
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-action',
-                action: 'delete',
-                source: target,
-                sourceType: 'str',
-                property: 'payload',
-                propertyType: 'msg',
-                wires: [['h1']],
-            },
-            { id: 'h1', type: 'helper' },
-        ];
+        const result = await trigger(helper, 'n1', 'out', {});
 
-        helper.load(directoryActionNode, flow, function () {
-            const n1 = helper.getNode('n1');
-            const h1 = helper.getNode('h1');
-
-            h1.on('input', function (msg) {
-                assert.equal(fs.existsSync(target), false);
-                assert.equal(msg.payload, true);
-                assert.equal(msg.file.filetype, 'directory');
-                assert.equal(msg.file.path, path.normalize(target));
-                done();
-            });
-
-            n1.receive({});
-        });
+        assert.equal(fs.existsSync(work('src')), false);
+        assert.equal(result.msg.payload, true);
+        assert.equal(result.msg.file.filetype, 'directory');
+        assert.equal(result.msg.file.path, work('src'));
     });
 
-    it('runs dynamically from msg.file.action and msg.file.path', function (done) {
-        const target = path.join(WORK_DIR, 'dynamic', 'created');
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-action',
-                dynamic: true,
-                property: 'payload',
-                propertyType: 'msg',
-                wires: [['h1']],
-            },
-            { id: 'h1', type: 'helper' },
-        ];
+    it('runs from msg.file and keeps its other fields', async function () {
+        const target = work('dynamic', 'created');
+        await load({ dynamic: true, property: 'payload' });
 
-        helper.load(directoryActionNode, flow, function () {
-            const n1 = helper.getNode('n1');
-            const h1 = helper.getNode('h1');
-
-            h1.on('input', function (msg) {
-                try {
-                    assert.equal(fs.existsSync(target), true);
-                    assert.equal(msg.payload, true);
-                    assert.equal(msg.file.action, 'create');
-                    assert.equal(msg.file.path, path.normalize(target));
-                    assert.equal(msg.file.recursive, true);
-                    assert.equal(msg.file.extra, 'preserved');
-                    done();
-                } catch (err) {
-                    done(err);
-                }
-            });
-
-            n1.receive({
-                file: {
-                    action: 'create',
-                    path: target,
-                    extra: 'preserved',
-                    recursive: true,
-                },
-            });
+        const result = await trigger(helper, 'n1', 'out', {
+            file: { action: 'create', path: target, extra: 'preserved', recursive: true },
         });
+
+        assert.ok(fs.existsSync(target));
+        assert.equal(result.msg.payload, true);
+        assert.equal(result.msg.file.action, 'create');
+        assert.equal(result.msg.file.path, target);
+        assert.equal(result.msg.file.recursive, true);
+        assert.equal(result.msg.file.extra, 'preserved');
     });
 
-    it('emits error if source path is missing', function (done) {
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-action',
-                action: 'list',
-                source: '',
-                sourceType: 'str',
-            },
-        ];
+    it('legacy: deleting a missing directory succeeds and sets the result to true', async function () {
+        await load({ action: 'delete', source: work('nope'), property: 'payload' });
 
-        helper.load(directoryActionNode, flow, function () {
-            const n1 = helper.getNode('n1');
-            n1.on('call:error', function (call) {
-                assert.equal(call.args[0].message, 'Source directory path is missing');
-                done();
-            });
-            n1.receive({});
-        });
+        const result = await trigger(helper, 'n1', 'out', {});
+
+        assert.equal(result.msg.payload, true);
+        assert.equal(result.msg.file.deleted, undefined);
+        assert.equal(lastStatusText(result), 'Deleted nope');
     });
 
-    it('emits error if unknown action is provided', function (done) {
-        const target = resetTestDir('unknown-action');
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-action',
-                action: 'invalid_action',
-                source: target,
-                sourceType: 'str',
-            },
-        ];
-
-        helper.load(directoryActionNode, flow, function () {
-            const n1 = helper.getNode('n1');
-            n1.on('call:error', function (call) {
-                assert.equal(call.args[0].message, 'Unknown action: invalid_action');
-                done();
-            });
-            n1.receive({});
+    it('non-recursive delete removes an empty directory', async function () {
+        await load({
+            action: 'delete',
+            source: work('empty'),
+            recursive: false,
+            property: 'payload',
         });
+
+        const result = await trigger(helper, 'n1', 'out', {}, { settleMs: 50 });
+
+        assert.equal(result.msg.payload, true);
+        assert.equal(fs.existsSync(work('empty')), false);
+        assert.equal(lastStatusText(result), 'Deleted empty');
+        assert.deepEqual(result.extra, { outputs: 0, errors: 0 });
     });
 
-    it('fails to create nested directories if recursive is false', function (done) {
-        const target = path.join(WORK_DIR, 'no-parent', 'nested');
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-action',
-                action: 'create',
-                source: target,
-                sourceType: 'str',
-                recursive: false,
-            },
-        ];
+    it('legacy: non-recursive delete still removes a plain file', async function () {
+        await load({ action: 'delete', source: work('src', 'a.txt'), recursive: false });
 
-        helper.load(directoryActionNode, flow, function () {
-            const n1 = helper.getNode('n1');
-            n1.on('call:error', function (call) {
-                try {
-                    assert.equal(fs.existsSync(target), false);
-                    assert.equal(call.args[0].code, 'ENOENT');
-                    done();
-                } catch (err) {
-                    done(err);
-                }
-            });
-            n1.receive({});
-        });
+        const result = await trigger(helper, 'n1', 'out', {});
+
+        assert.ok(result.msg);
+        assert.equal(fs.existsSync(work('src', 'a.txt')), false);
     });
 
-    it('saves output to flow context', function (done) {
-        const target = resetTestDir('flow-output');
-        const flow = [
-            {
-                id: 'n1',
-                z: 'flow1',
-                type: 'directory-action',
-                action: 'list',
-                source: target,
-                sourceType: 'str',
-                property: 'testOutput',
-                propertyType: 'flow',
-                wires: [['h1']],
-            },
-            { id: 'h1', z: 'flow1', type: 'helper' },
-        ];
+    it('non-recursive delete of a non-empty directory fails with ENOTEMPTY', async function () {
+        await load({ action: 'delete', source: work('src'), recursive: false });
 
-        helper.load(directoryActionNode, flow, function () {
-            const n1 = helper.getNode('n1');
-            const h1 = helper.getNode('h1');
+        const result = await trigger(helper, 'n1', 'out', {});
 
-            h1.on('input', function () {
-                try {
-                    const output = n1.context().flow.get('testOutput');
-                    assert.equal(output.filetype, 'directory');
-                    assert.equal(output.path, path.normalize(target));
-                    assert.equal(output.dir, path.dirname(target));
-                    assert.equal(output.base, 'flow-output');
-                    assert.deepEqual(output.contents, []);
-                    done();
-                } catch (err) {
-                    done(err);
-                }
-            });
-
-            n1.receive({});
-        });
+        assert.equal(result.err.code, 'ENOTEMPTY');
+        assert.equal(lastStatusText(result), 'ENOTEMPTY');
+        assert.equal(fs.existsSync(work('src', 'a.txt')), true);
     });
 
-    it('saves output to global context', function (done) {
-        const target = resetTestDir('global-output');
-        const flow = [
-            {
-                id: 'n1',
-                type: 'directory-action',
-                action: 'list',
-                source: target,
-                sourceType: 'str',
-                property: 'testOutput',
-                propertyType: 'global',
-                wires: [['h1']],
-            },
-            { id: 'h1', type: 'helper' },
-        ];
+    it('fails with ENOENT when listing a missing directory', async function () {
+        await load({ action: 'list', source: work('nope') });
 
-        helper.load(directoryActionNode, flow, function () {
-            const n1 = helper.getNode('n1');
-            const h1 = helper.getNode('h1');
+        const result = await trigger(helper, 'n1', 'out', {});
 
-            h1.on('input', function () {
-                try {
-                    const output = n1.context().global.get('testOutput');
-                    assert.equal(output.filetype, 'directory');
-                    assert.equal(output.path, path.normalize(target));
-                    assert.equal(output.dir, path.dirname(target));
-                    assert.equal(output.base, 'global-output');
-                    assert.deepEqual(output.contents, []);
-                    done();
-                } catch (err) {
-                    done(err);
-                }
-            });
+        assert.equal(result.err.code, 'ENOENT');
+        assert.equal(lastStatusText(result), 'ENOENT');
+    });
 
-            n1.receive({});
+    // Legacy: a dynamic request without msg.file.recursive does not create parents either.
+    for (const dynamic of [false, true]) {
+        it(`fails a nested create with ENOENT when ${dynamic ? 'msg.file' : 'the editor'} leaves recursive off`, async function () {
+            const target = work('x', 'y');
+            await load(
+                dynamic
+                    ? { dynamic: true }
+                    : { action: 'create', source: target, recursive: false },
+            );
+
+            const result = await trigger(
+                helper,
+                'n1',
+                'out',
+                dynamic ? { file: { action: 'create', path: target } } : {},
+            );
+
+            assert.equal(result.err.code, 'ENOENT');
+            assert.equal(fs.existsSync(target), false);
         });
+    }
+
+    it('validation errors carry codes but keep the message as status text', async function () {
+        await load({ dynamic: true });
+
+        for (const [input, message, code] of [
+            [
+                { file: { action: 'list' } },
+                'Source directory path is missing',
+                'DIRECTORY_PATH_MISSING',
+            ],
+            [{ file: { path: work('src') } }, 'Action is missing', 'ACTION_MISSING'],
+            [
+                { file: { action: 'rename', path: work('src') } },
+                'Unknown action: rename',
+                'INVALID_ACTION',
+            ],
+        ]) {
+            const result = await trigger(helper, 'n1', 'out', input);
+            assert.equal(result.err.message, message);
+            assert.equal(result.err.code, code);
+            assert.equal(lastStatusText(result), message);
+        }
+    });
+
+    it('exposes native codes to Catch nodes', async function () {
+        await load({ action: 'list', source: work('nope') }, [
+            { id: 'c1', type: 'catch', scope: null, uncaught: false, wires: [['caught']] },
+            { id: 'caught', type: 'helper' },
+        ]);
+
+        const caught = new Promise((resolve) => helper.getNode('caught').on('input', resolve));
+        helper.getNode('n1').receive({ _marker: 'm1' });
+        const msg = await caught;
+
+        assert.equal(msg._marker, 'm1');
+        assert.equal(msg.error.code, 'ENOENT');
     });
 });

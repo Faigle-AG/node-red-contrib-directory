@@ -100,6 +100,32 @@
             });
 
             $('#node-input-dynamic').trigger('change');
+
+            // Advanced: options added by the security fixes. Collapsed, but opened automatically
+            // when any of them differs from its default, so non-default settings are never hidden.
+            const advancedDefaults = { baseDir: '', maxEntries: 100000, allowUnc: false };
+            const node = this;
+            const $advanced = $('#node-advanced');
+            const $toggle = $('#node-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $toggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $toggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    return (
+                        node[key] !== undefined &&
+                        String(node[key]) !== String(advancedDefaults[key])
+                    );
+                }),
+            );
         },
     });
 </script>
@@ -179,29 +205,19 @@
             </div>
         </fieldset>
 
-        <fieldset class="node-red-fieldset">
-            <legend>Limits and access</legend>
-
+        <div class="form-row">
+            <a href="#" id="node-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-advanced" style="display: none">
             <div class="form-row">
                 <label for="node-input-baseDir">
                     <i class="fa fa-lock"></i>
                     Base directory
                 </label>
-                <input
-                    type="text"
-                    id="node-input-baseDir"
-                    placeholder="Empty: any path the Node-RED user can access"
-                />
-            </div>
-
-            <div class="form-tips" id="directory-transfer-path-warning">
-                <b>Warning:</b>
-                With
-                <b>Load from msg.file</b>
-                enabled, or a path typed msg or JSONata, the message can copy or move any directory
-                the Node-RED user can access, for example into a folder served over HTTP. Set
-                <b>Base directory</b>
-                to keep source and destination inside one folder.
+                <input type="text" id="node-input-baseDir" placeholder="Empty: no restriction" />
             </div>
 
             <div class="form-row">
@@ -216,10 +232,10 @@
                 <input type="checkbox" id="node-input-allowUnc" />
                 <label for="node-input-allowUnc">
                     <i class="fa fa-globe"></i>
-                    Allow Windows network paths (\\server\share)
+                    Allow Windows network paths
                 </label>
             </div>
-        </fieldset>
+        </div>
     </div>
 </script>
 
@@ -244,19 +260,6 @@ A node to move, rename, or copy directories on the file system.
 
 - **Create parent folder** _boolean_ \
   Recursive mode: creates missing parent directories of the destination and copies directory trees. Without it, copying a directory fails.
-
-- **Base directory** _string_ \
-  Optional. When set, relative source and destination paths are resolved against it and both must stay inside it, also after symbolic links are resolved. Paths outside fail with `PATH_OUTSIDE_BASE` before anything is touched. Empty means no restriction.
-
-- **Max entries** _number_ \
-  Default `100000`. A recursive copy (also the copy step of a cross-device move) counts the source tree first and copies nothing when it has more entries (`TOO_MANY_ENTRIES`). `0` means no limit.
-
-- **Allow Windows network paths** _boolean_ \
-  Windows only. UNC paths (`\\server\share`) are refused with `UNC_PATH_NOT_ALLOWED` unless this is enabled. Device paths (`\\?\`, `\\.\`, `NUL`, `COM1`, …) are always refused.
-
-> **Warning:** With **Load from msg.file**, or a path typed `msg` or JSONata, the message can copy or move any directory the Node-RED user can access. Paths are not sandboxed unless **Base directory** is set; never pass untrusted paths without it.
-
-Move always refuses the filesystem root, the home directory, the working directory, the Node-RED user directory and any directory that contains one of them as its source (`PROTECTED_PATH`).
 
 ---
 
@@ -311,10 +314,6 @@ Move always refuses the filesystem root, the home directory, the working directo
 Failures go to Catch nodes as `msg.error`, with `msg.error.code` when available; nothing is sent on the output.
 
 - `ACTION_MISSING`, `SOURCE_PATH_MISSING`, `DESTINATION_PATH_MISSING`, `INVALID_ACTION`: incomplete or invalid request, checked before parent folders are created. The status shows the message.
-- `PATH_OUTSIDE_BASE`, `BASE_DIR_INVALID`: a path leaves the **Base directory**, or the base directory does not exist.
-- `PROTECTED_PATH`: move of a protected directory (see above).
-- `TOO_MANY_ENTRIES`: the source tree has more entries than **Max entries**; nothing was copied.
-- `UNC_PATH_NOT_ALLOWED`, `DEVICE_PATH_NOT_ALLOWED`: Windows network or device path.
 - Native filesystem codes, for example `ENOENT` for a missing source, `ERR_FS_EISDIR` when copying without recursive mode, or `ERR_FS_CP_EINVAL` when copying a directory into itself.
 
 When source and destination are the same, the message passes through unchanged.
@@ -322,5 +321,15 @@ When source and destination are the same, the message passes through unchanged.
 ### Example
 
 With **Load from msg.file** enabled: `msg.file = { action: 'copy', source: '/data/in', destination: '/data/backup/in', recursive: true }`.
+
+### Advanced
+
+- **Base directory**: optional. Relative paths are resolved against it, and every path must stay inside it, also after symbolic links are resolved; anything else fails with `PATH_OUTSIDE_BASE` before it is touched (`BASE_DIR_INVALID` when the folder is missing). Empty means no restriction. Applies to source and destination.
+- **Max entries**: default `100000`, `0` = no limit. A recursive copy (also the copy step of a cross-device move) counts the source tree first and copies nothing when it has more entries (`TOO_MANY_ENTRIES`).
+- **Allow Windows network paths**: Windows only. UNC paths (`\\server\share`) fail with `UNC_PATH_NOT_ALLOWED` unless enabled; device paths (`\\?\`, `\\.\`, `NUL`, `COM1`, …) always fail with `DEVICE_PATH_NOT_ALLOWED`.
+
+> **Warning:** With **Load from msg.file**, or a path typed `msg` or JSONata, the message can copy or move any directory the Node-RED user can access. Paths are not sandboxed unless **Base directory** is set.
+
+Move always refuses a source that is the filesystem root, the home directory, the working directory, the Node-RED user directory or a directory that contains one of them (`PROTECTED_PATH`).
 </script>
 <!-- @formatter:on -->
