@@ -1,0 +1,663 @@
+{
+    "directory-action/01 Static create-list-delete.json": {
+        "columns": [100, 360, 560, 740],
+        "nodes": {
+            "1fb4d8be1a77f0bb": {
+                "type": "comment",
+                "name": "01 Static create-list-delete",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "26687a97a304cc81": {
+                "type": "inject",
+                "name": "1. Create and list",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "1a334c39767b5f3e": {
+                "type": "directory-action",
+                "name": "create directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "87d07353aa31766c": {
+                "type": "directory-action",
+                "name": "list directory",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            },
+            "d0c2fcea15c17c37": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            },
+            "b254aa4df4690d92": {
+                "type": "inject",
+                "name": "2. Delete example folder",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "3f542e51f99ebc8d": {
+                "type": "directory-action",
+                "name": "delete directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "9df40c4ce24094fc": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 3
+            }
+        }
+    },
+    "directory-action/02 Dynamic actions.json": {
+        "columns": [100, 280, 520],
+        "nodes": {
+            "5b6946532d45b9ab": {
+                "type": "comment",
+                "name": "02 Dynamic actions",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "91d1539221c31bb9": {
+                "type": "directory-action",
+                "name": "Actions from msg.file",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            },
+            "8d7257aa9a3eca1d": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            },
+            "a3566fa57d25e8af": {
+                "type": "inject",
+                "name": "1. create",
+                "width": 120,
+                "height": 30,
+                "column": 0
+            },
+            "1f7ef1aea9931314": {
+                "type": "inject",
+                "name": "2. list",
+                "width": 100,
+                "height": 30,
+                "column": 0
+            },
+            "fc1b2fb724d96d5c": {
+                "type": "inject",
+                "name": "3. delete",
+                "width": 120,
+                "height": 30,
+                "column": 0
+            }
+        }
+    },
+    "directory-action/03 Custom output.json": {
+        "columns": [100, 360, 560, 740],
+        "nodes": {
+            "f41c7bf2b9cce060": {
+                "type": "comment",
+                "name": "03 Custom output",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "5891afc2d5bdbbfe": {
+                "type": "inject",
+                "name": "1. Create and list",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "a21ee3c635ce7d8b": {
+                "type": "directory-action",
+                "name": "create directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "6620fdc555a2630f": {
+                "type": "directory-action",
+                "name": "list directory",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            },
+            "c4cf2aecf3ddb671": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 3
+            },
+            "1b449bec43e84e6b": {
+                "type": "inject",
+                "name": "2. Delete example folder",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "ac061d79067beedf": {
+                "type": "directory-action",
+                "name": "delete directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "a58c97706de9d6e8": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 3
+            }
+        }
+    },
+    "directory-transfer/01 Static copy with setup.json": {
+        "columns": [120, 380, 580, 780],
+        "nodes": {
+            "b22e07bfe972657c": {
+                "type": "comment",
+                "name": "01 Static copy with setup",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "22fd3c743ad29af0": {
+                "type": "inject",
+                "name": "1. Create source and copy",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "8797fe0a6e918896": {
+                "type": "directory-action",
+                "name": "create directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "bb69f92ac30c70a3": {
+                "type": "directory-transfer",
+                "name": "Copy directory",
+                "width": 160,
+                "height": 30,
+                "column": 2
+            },
+            "0b9506c21ad82213": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            },
+            "dafd7d781c043077": {
+                "type": "inject",
+                "name": "2. Cleanup",
+                "width": 120,
+                "height": 30,
+                "column": 0
+            },
+            "7d19705c67f8b911": {
+                "type": "directory-action",
+                "name": "delete directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "bf3fd5a7a1564e7f": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 3
+            }
+        }
+    },
+    "directory-transfer/02 Static move with setup.json": {
+        "columns": [100, 380, 580, 780],
+        "nodes": {
+            "d07fff5e2f757f29": {
+                "type": "comment",
+                "name": "02 Static move with setup",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "0ad35425cd7ada1e": {
+                "type": "inject",
+                "name": "1. Create source and move",
+                "width": 240,
+                "height": 30,
+                "column": 0
+            },
+            "18d79f18db6761b8": {
+                "type": "directory-action",
+                "name": "create directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "80a1298e486d9935": {
+                "type": "directory-transfer",
+                "name": "Move directory",
+                "width": 160,
+                "height": 30,
+                "column": 2
+            },
+            "89f21c9b60a62dbe": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            },
+            "e99237723daf4ada": {
+                "type": "inject",
+                "name": "2. Cleanup",
+                "width": 120,
+                "height": 30,
+                "column": 0
+            },
+            "47d30535dbf19b6a": {
+                "type": "directory-action",
+                "name": "delete directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "44dbdcccf17756ac": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 3
+            }
+        }
+    },
+    "directory-transfer/03 Dynamic copy-move.json": {
+        "columns": [100, 360, 580, 780],
+        "nodes": {
+            "41e601f9fbcb8c1f": {
+                "type": "comment",
+                "name": "03 Dynamic copy-move",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "a42e7b9c1f2a86f8": {
+                "type": "inject",
+                "name": "1. Create source and copy",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "9d6273459b7b9065": {
+                "type": "directory-action",
+                "name": "create directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "06791517810b9377": {
+                "type": "directory-transfer",
+                "name": "Copy directory",
+                "width": 160,
+                "height": 30,
+                "column": 2
+            },
+            "96727c6d8f3092da": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            },
+            "49d8e445c5ceca87": {
+                "type": "inject",
+                "name": "2. Move the copy",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "56977d8f5e2b78a1": {
+                "type": "directory-transfer",
+                "name": "Move from msg.file",
+                "width": 180,
+                "height": 30,
+                "column": 1
+            },
+            "41528287c3180bcb": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            },
+            "58865582e5b53f86": {
+                "type": "inject",
+                "name": "3. Cleanup",
+                "width": 120,
+                "height": 30,
+                "column": 0
+            },
+            "da0460853afa2d7e": {
+                "type": "directory-action",
+                "name": "delete directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "98cd692f385c481d": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 3
+            }
+        }
+    },
+    "directory-watch/01 Watch files with custom output.json": {
+        "columns": [100, 360, 620],
+        "nodes": {
+            "9dad103d5eb5f5ab": {
+                "type": "comment",
+                "name": "01 Watch files with custom output",
+                "width": 280,
+                "height": 30,
+                "column": 0
+            },
+            "a5777f416e7e76d1": {
+                "type": "directory-watch",
+                "name": "Watch example files",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "acb28c19c223d02c": {
+                "type": "debug",
+                "name": "msg.watchEvent",
+                "width": 180,
+                "height": 30,
+                "column": 2
+            },
+            "8fbdc9e0cbe7a6b1": {
+                "type": "inject",
+                "name": "1. Create watched folder",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "11abe9f079184942": {
+                "type": "directory-action",
+                "name": "create directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "d5dc824beacdca33": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            },
+            "85b17c49a653e4f9": {
+                "type": "inject",
+                "name": "2. Write file",
+                "width": 140,
+                "height": 30,
+                "column": 0
+            },
+            "f57deda52ad61a16": {
+                "type": "file-write",
+                "name": "Write watched file",
+                "width": 180,
+                "height": 30,
+                "column": 1
+            },
+            "3c581a9890016583": {
+                "type": "debug",
+                "name": "Complete message",
+                "width": 180,
+                "height": 30,
+                "column": 2
+            },
+            "710dd38a8aec8a7c": {
+                "type": "inject",
+                "name": "3. Append file",
+                "width": 140,
+                "height": 30,
+                "column": 0
+            },
+            "d5deb73f2d0301fe": {
+                "type": "file-write",
+                "name": "Append watched file",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            },
+            "b609b8826ba38975": {
+                "type": "debug",
+                "name": "Complete message",
+                "width": 180,
+                "height": 30,
+                "column": 2
+            },
+            "d94ecfaddb5951a6": {
+                "type": "inject",
+                "name": "4. Delete file",
+                "width": 140,
+                "height": 30,
+                "column": 0
+            },
+            "4330f5ba911cbd86": {
+                "type": "file-transfer",
+                "name": "Delete watched file",
+                "width": 180,
+                "height": 30,
+                "column": 1
+            },
+            "50d7c2d7f1eb27a9": {
+                "type": "debug",
+                "name": "Complete message",
+                "width": 180,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "directory-watch/02 Watch directories.json": {
+        "columns": [100, 360, 560],
+        "nodes": {
+            "e674f77eb51be8db": {
+                "type": "comment",
+                "name": "02 Watch directories",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "c9e07867ef2d352a": {
+                "type": "directory-watch",
+                "name": "Watch example directories",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "5f5ab20720a16b84": {
+                "type": "debug",
+                "name": "msg.watchEvent",
+                "width": 180,
+                "height": 30,
+                "column": 2
+            },
+            "44617bf31bc3badd": {
+                "type": "inject",
+                "name": "1. Create watched folder",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "8c924185a0a82ec5": {
+                "type": "directory-action",
+                "name": "create directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "7382d64ccb059b19": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            },
+            "b40a69b739c798bf": {
+                "type": "inject",
+                "name": "2. Create nested folder",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "ed824b7e1f243503": {
+                "type": "directory-action",
+                "name": "create directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "a71b37158b129175": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            },
+            "d0bb38e621bd44f4": {
+                "type": "inject",
+                "name": "3. Delete nested folder",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "4fea824f55a553a5": {
+                "type": "directory-action",
+                "name": "delete directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "e6bb68e9a01cbb4f": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "directory-watch/03 Watch directories.json": {
+        "columns": [80, 380, 600],
+        "nodes": {
+            "f28c2af94c0b9dba": {
+                "type": "comment",
+                "name": "03 Watch directories",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "22f4fe3b8fed7f3c": {
+                "type": "directory-watch",
+                "name": "Watch files in subdirectories",
+                "width": 240,
+                "height": 30,
+                "column": 0
+            },
+            "2e7c563e49701d43": {
+                "type": "debug",
+                "name": "msg.watchEvent",
+                "width": 180,
+                "height": 30,
+                "column": 2
+            },
+            "ea21635e02fa8e41": {
+                "type": "inject",
+                "name": "1. Create root and subdirectory",
+                "width": 260,
+                "height": 30,
+                "column": 0
+            },
+            "e395035103518991": {
+                "type": "directory-action",
+                "name": "create directory",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "f9c0f37aa82e22eb": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            },
+            "5aa155457f7cdbf4": {
+                "type": "inject",
+                "name": "2. Add file in subdirectory",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "b0f86128a9a3c681": {
+                "type": "file-write",
+                "name": "Write nested file",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "0f1f712121280f7b": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            },
+            "b0642700a73db838": {
+                "type": "inject",
+                "name": "3. Delete file in subdirectory",
+                "width": 240,
+                "height": 30,
+                "column": 0
+            },
+            "fe27cb010f4308a2": {
+                "type": "file-transfer",
+                "name": "Delete nested file",
+                "width": 180,
+                "height": 30,
+                "column": 1
+            },
+            "51072aed03832a67": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    }
+}

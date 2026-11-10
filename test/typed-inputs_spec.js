@@ -25,11 +25,12 @@ const EVENT_SOURCE = ['flow', 'global', 'str', 'jsonata', 'env'];
 const EDITORS = {
     'directory-action': {
         source: { types: VALUE, default: 'str', value: '', type: 'str' },
-        property: { types: TARGET, default: 'msg', value: 'file.content', type: 'msg' },
+        property: { types: TARGET, default: 'msg', value: 'file', type: 'msg' },
     },
     'directory-transfer': {
         source: { types: VALUE, default: 'str', value: '', type: 'str' },
         destination: { types: VALUE, default: 'str', value: '', type: 'str' },
+        target: { types: TARGET, default: 'msg', value: 'file', type: 'msg' },
     },
     'directory-watch': {
         source: { types: EVENT_SOURCE, default: 'str', value: '', type: 'str' },
@@ -213,6 +214,8 @@ describe('typed inputs', function () {
                     const written = type === 'msg' ? result.msg.out : n1.context()[type].get('out');
                     assert.deepEqual(written, {
                         filetype: 'directory',
+                        action: 'list',
+                        success: true,
                         path: listed,
                         dir: root,
                         name: 'listed',
@@ -273,7 +276,7 @@ describe('typed inputs', function () {
             }
 
             for (const type of ['str', 'foo']) {
-                it(`directory-action property of type ${type} fails with the setter's message, before creating`, async function () {
+                it(`directory-action property of type ${type} fails as invalid configuration before creating`, async function () {
                     await helper.load(
                         directoryActionNode,
                         wired({
@@ -287,8 +290,11 @@ describe('typed inputs', function () {
                     );
                     sandbox.calls = [];
                     const result = await run(helper.getNode('n1'), {});
-                    assert.equal(result.err.code, undefined);
-                    assert.equal(result.err.message, `Unsupported target property type: ${type}`);
+                    assert.equal(result.err.code, 'INVALID_CONFIGURATION');
+                    assert.match(
+                        result.err.message,
+                        /Target must be a msg, flow or global property/,
+                    );
                     assert.deepEqual(sandbox.calls, []);
                     assert.equal(fs.existsSync(path.join(root, 'made')), false);
                 });
@@ -457,8 +463,18 @@ describe('typed inputs', function () {
             const cases = [
                 ['source', 'msg', "Source type 'msg' is not supported", 'INVALID_CONFIGURATION'],
                 ['source', 'foo', "Source type 'foo' is not supported", 'INVALID_CONFIGURATION'],
-                ['target', 'str', 'Unsupported target property type: str', undefined],
-                ['target', 'foo', 'Unsupported target property type: foo', undefined],
+                [
+                    'target',
+                    'str',
+                    'Target must be a msg, flow or global property',
+                    'INVALID_CONFIGURATION',
+                ],
+                [
+                    'target',
+                    'foo',
+                    'Target must be a msg, flow or global property',
+                    'INVALID_CONFIGURATION',
+                ],
                 [
                     'ignoredFiles',
                     'str',
@@ -498,7 +514,7 @@ describe('typed inputs', function () {
         });
 
         describe('T5 and path outcomes, pinned as today', function () {
-            it('a flow saved without source and target types watches a string source into msg.file', async function () {
+            it('a flow saved without source type or Target still watches its string source', async function () {
                 await deploy({
                     source: '/watched/legacy',
                     sourceType: undefined,

@@ -4,7 +4,7 @@
         "type": "comment",
         "name": "03 Custom output",
         "info": "Creates a nested folder and lists its parent. List results include contents. Create/delete results are true. Delete recursively removes only this example folder.\n\nDeploy, then click the numbered Inject buttons in order. Results appear in Debug. Nothing is written until you click. Paths are relative to Node-RED's working directory; no repository checkout or environment variables are needed. Only use the example folder for disposable data. Writes replace their sample files. Cleanup: remove ./node-red-examples/directory/action-3 when finished.",
-        "x": 220,
+        "x": 190,
         "y": 40,
         "wires": []
     },
@@ -18,13 +18,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 120,
-        "wires": [
-            [
-                "a21ee3c635ce7d8b"
-            ]
-        ]
+        "x": 180,
+        "y": 80,
+        "wires": [["a21ee3c635ce7d8b"]]
     },
     {
         "id": "a21ee3c635ce7d8b",
@@ -38,12 +34,9 @@
         "propertyType": "msg",
         "recursive": true,
         "x": 440,
-        "y": 120,
-        "wires": [
-            [
-                "6620fdc555a2630f"
-            ]
-        ]
+        "y": 80,
+        "wires": [["6620fdc555a2630f"]],
+        "maxEntries": 100000
     },
     {
         "id": "6620fdc555a2630f",
@@ -56,13 +49,10 @@
         "property": "result",
         "propertyType": "msg",
         "recursive": true,
-        "x": 740,
-        "y": 120,
-        "wires": [
-            [
-                "c4cf2aecf3ddb671"
-            ]
-        ]
+        "x": 630,
+        "y": 80,
+        "wires": [["c4cf2aecf3ddb671"]],
+        "maxEntries": 100000
     },
     {
         "id": "c4cf2aecf3ddb671",
@@ -74,8 +64,8 @@
         "tostatus": false,
         "complete": "result",
         "targetType": "msg",
-        "x": 1000,
-        "y": 120,
+        "x": 810,
+        "y": 80,
         "wires": []
     },
     {
@@ -88,13 +78,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 240,
-        "wires": [
-            [
-                "ac061d79067beedf"
-            ]
-        ]
+        "x": 210,
+        "y": 140,
+        "wires": [["ac061d79067beedf"]]
     },
     {
         "id": "ac061d79067beedf",
@@ -108,12 +94,9 @@
         "propertyType": "msg",
         "recursive": true,
         "x": 440,
-        "y": 240,
-        "wires": [
-            [
-                "a58c97706de9d6e8"
-            ]
-        ]
+        "y": 140,
+        "wires": [["a58c97706de9d6e8"]],
+        "maxEntries": 100000
     },
     {
         "id": "a58c97706de9d6e8",
@@ -125,8 +108,8 @@
         "tostatus": false,
         "complete": "result",
         "targetType": "msg",
-        "x": 1000,
-        "y": 240,
+        "x": 810,
+        "y": 140,
         "wires": []
     }
 ]

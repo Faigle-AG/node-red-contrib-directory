@@ -41,7 +41,7 @@ function actionFlow(config) {
 
 function transferFlow(config) {
     return [
-        { id: 'n1', type: 'directory-transfer', wires: [['out']], ...config },
+        { id: 'n1', type: 'directory-transfer', target: 'file', wires: [['out']], ...config },
         { id: 'out', type: 'helper' },
     ];
 }
@@ -51,6 +51,7 @@ function watchFlow(source, depth, options = {}) {
         {
             id: 'n1',
             type: 'directory-watch',
+            target: 'file',
             source,
             sourceType: 'str',
             depth,
@@ -538,6 +539,7 @@ describe('security (directory nodes)', function () {
                     {
                         id: 'n2',
                         type: 'directory-transfer',
+                        target: 'file',
                         dynamic: true,
                         baseDir: base,
                         wires: [['out']],

@@ -34,8 +34,11 @@
             },
             sourceType: { value: 'str' },
             property: {
-                value: 'file.content',
-                validate: RED.validators.typedInput('propertyType'),
+                value: 'file',
+                validate: function (v) {
+                    if (!v || v.trim() === '') return true;
+                    return RED.validators.typedInput('propertyType').call(this, v);
+                },
             },
             propertyType: { value: 'msg' },
             recursive: { value: true },
@@ -63,6 +66,13 @@
         },
 
         oneditprepare: function () {
+            const defaults = this._def && this._def.defaults;
+            for (const [key, spec] of Object.entries(defaults || {})) {
+                if (this[key] !== undefined && this[key] !== null && this[key] !== '') continue;
+                const input = $('#node-input-' + key);
+                if (typeof spec.value === 'number') input.val(spec.value);
+                if (typeof spec.value === 'boolean') input.prop('checked', spec.value);
+            }
             $('#node-input-source').typedInput({
                 default: 'str',
                 types: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
@@ -210,46 +220,55 @@
             </div>
         </fieldset>
 
-        <div class="form-row">
-            <label for="node-input-property">
-                <i class="fa fa-arrow-right"></i>
-                <span>Target</span>
-            </label>
-            <input type="text" id="node-input-property" />
-            <input type="hidden" id="node-input-propertyType" />
-        </div>
-
-        <div class="form-row">
-            <a href="#" id="node-advanced-toggle">
-                <i class="fa fa-caret-right"></i>
-                Advanced
-            </a>
-        </div>
-        <div id="node-advanced" style="display: none">
+        <fieldset class="node-red-fieldset">
+            <legend>Output</legend>
             <div class="form-row">
-                <label for="node-input-baseDir">
-                    <i class="fa fa-lock"></i>
-                    Base directory
+                <label for="node-input-property">
+                    <i class="fa fa-arrow-right"></i>
+                    <span>Target</span>
                 </label>
-                <input type="text" id="node-input-baseDir" placeholder="Empty: no restriction" />
+                <input type="text" id="node-input-property" placeholder="Empty: no result output" />
+                <input type="hidden" id="node-input-propertyType" />
             </div>
+        </fieldset>
 
-            <div class="form-row">
-                <label for="node-input-maxEntries">
-                    <i class="fa fa-list-ol"></i>
-                    Max entries
-                </label>
-                <input type="number" id="node-input-maxEntries" min="0" step="1" />
-            </div>
+        <fieldset class="node-red-fieldset">
+            <legend>
+                <a href="#" id="node-advanced-toggle">
+                    <i class="fa fa-caret-right"></i>
+                    Advanced
+                </a>
+            </legend>
+            <div id="node-advanced" style="display: none">
+                <div class="form-row">
+                    <label for="node-input-baseDir">
+                        <i class="fa fa-lock"></i>
+                        Base directory
+                    </label>
+                    <input
+                        type="text"
+                        id="node-input-baseDir"
+                        placeholder="Empty: no restriction"
+                    />
+                </div>
 
-            <div class="form-row flex-checkbox-row">
-                <input type="checkbox" id="node-input-allowUnc" />
-                <label for="node-input-allowUnc">
-                    <i class="fa fa-globe"></i>
-                    Allow Windows network paths
-                </label>
+                <div class="form-row">
+                    <label for="node-input-maxEntries">
+                        <i class="fa fa-list-ol"></i>
+                        Max entries
+                    </label>
+                    <input type="number" id="node-input-maxEntries" min="0" step="1" />
+                </div>
+
+                <div class="form-row flex-checkbox-row">
+                    <input type="checkbox" id="node-input-allowUnc" />
+                    <label for="node-input-allowUnc">
+                        <i class="fa fa-globe"></i>
+                        Allow Windows network paths
+                    </label>
+                </div>
             </div>
-        </div>
+        </fieldset>
     </div>
 </script>
 
@@ -261,7 +280,7 @@ A node to create, delete, or list the contents of directories on the file system
 ### Properties
 
 - **Target** _msg | flow | global_ \
-  The property where the action result is stored (see Outputs).
+  Optional property where the complete action result is stored (see Outputs). Empty or unconfigured means no result writes; the incoming message and its dynamic configuration are preserved.
 
 - **Load from msg.file** _boolean_ \
   If enabled, the node ignores the static Directory Options and reads `msg.file.action`, `msg.file.path`, and, for Create/Delete, `msg.file.recursive`.
@@ -296,9 +315,10 @@ A node to create, delete, or list the contents of directories on the file system
 
 ### Outputs
 
-- **Target** _boolean | object_ \
-  **Create / Delete**: `true` on success, and the directory metadata below is merged into `msg.file`. \
-  **List Contents**: the directory metadata, including `contents`.
+- **Target** _object_ \
+  Every action returns one object containing `action`, `success: true`, and the directory metadata below. **List Contents** also includes `contents`. Only the selected Target is written: metadata is not additionally placed in `msg.file`.
+
+  Existing flows that used a Create/Delete boolean must now read the result's `success` field. Set Target to `file` to receive the entire result in `msg.file`, or select a nested message/context property.
 
   - **filetype** _string_ \
     The item type (`directory`).

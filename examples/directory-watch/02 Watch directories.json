@@ -4,7 +4,7 @@
         "type": "comment",
         "name": "02 Watch directories",
         "info": "Before deploying the watcher, create the folder ./node-red-examples/directory/watch-2 in Node-RED's working directory. Alternatively click 1. Create watched folder, then redeploy the watcher (disable it, deploy, enable it, deploy). The watcher starts on deploy (read-only) and needs an existing folder. Wait for Listening, then click the other buttons at least two seconds apart. Events appear in the upper Debug node. No additional contrib packages are required. Disable/delete the watcher before removing its root folder.\n\nDeploy, then click the numbered Inject buttons in order. Results appear in Debug. Nothing is written until you click. Paths are relative to Node-RED's working directory; no repository checkout or environment variables are needed. Only use the example folder for disposable data. Writes replace their sample files. Cleanup: remove ./node-red-examples/directory/watch-2 when finished.",
-        "x": 220,
+        "x": 190,
         "y": 40,
         "wires": []
     },
@@ -27,13 +27,10 @@
         "ignoreInitial": true,
         "ignoredFiles": "",
         "ignoredFilesType": "re",
-        "x": 440,
-        "y": 120,
-        "wires": [
-            [
-                "5f5ab20720a16b84"
-            ]
-        ]
+        "x": 210,
+        "y": 80,
+        "wires": [["5f5ab20720a16b84"]],
+        "pollInterval": 100
     },
     {
         "id": "5f5ab20720a16b84",
@@ -45,8 +42,8 @@
         "tostatus": false,
         "complete": "watchEvent",
         "targetType": "msg",
-        "x": 1000,
-        "y": 120,
+        "x": 650,
+        "y": 80,
         "wires": []
     },
     {
@@ -59,13 +56,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 220,
-        "wires": [
-            [
-                "8c924185a0a82ec5"
-            ]
-        ]
+        "x": 210,
+        "y": 140,
+        "wires": [["8c924185a0a82ec5"]]
     },
     {
         "id": "8c924185a0a82ec5",
@@ -79,12 +72,9 @@
         "propertyType": "msg",
         "recursive": true,
         "x": 440,
-        "y": 220,
-        "wires": [
-            [
-                "7382d64ccb059b19"
-            ]
-        ]
+        "y": 140,
+        "wires": [["7382d64ccb059b19"]],
+        "maxEntries": 100000
     },
     {
         "id": "7382d64ccb059b19",
@@ -96,8 +86,8 @@
         "tostatus": false,
         "complete": "result",
         "targetType": "msg",
-        "x": 1000,
-        "y": 220,
+        "x": 630,
+        "y": 140,
         "wires": []
     },
     {
@@ -110,13 +100,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 320,
-        "wires": [
-            [
-                "ed824b7e1f243503"
-            ]
-        ]
+        "x": 200,
+        "y": 200,
+        "wires": [["ed824b7e1f243503"]]
     },
     {
         "id": "ed824b7e1f243503",
@@ -130,12 +116,9 @@
         "propertyType": "msg",
         "recursive": true,
         "x": 440,
-        "y": 320,
-        "wires": [
-            [
-                "a71b37158b129175"
-            ]
-        ]
+        "y": 200,
+        "wires": [["a71b37158b129175"]],
+        "maxEntries": 100000
     },
     {
         "id": "a71b37158b129175",
@@ -147,8 +130,8 @@
         "tostatus": false,
         "complete": "result",
         "targetType": "msg",
-        "x": 1000,
-        "y": 320,
+        "x": 630,
+        "y": 200,
         "wires": []
     },
     {
@@ -161,13 +144,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 420,
-        "wires": [
-            [
-                "4fea824f55a553a5"
-            ]
-        ]
+        "x": 200,
+        "y": 260,
+        "wires": [["4fea824f55a553a5"]]
     },
     {
         "id": "4fea824f55a553a5",
@@ -181,12 +160,9 @@
         "propertyType": "msg",
         "recursive": true,
         "x": 440,
-        "y": 420,
-        "wires": [
-            [
-                "e6bb68e9a01cbb4f"
-            ]
-        ]
+        "y": 260,
+        "wires": [["e6bb68e9a01cbb4f"]],
+        "maxEntries": 100000
     },
     {
         "id": "e6bb68e9a01cbb4f",
@@ -198,8 +174,8 @@
         "tostatus": false,
         "complete": "result",
         "targetType": "msg",
-        "x": 1000,
-        "y": 420,
+        "x": 630,
+        "y": 260,
         "wires": []
     }
 ]

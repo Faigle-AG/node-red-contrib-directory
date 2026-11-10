@@ -16,7 +16,20 @@ Requires Node-RED 4.x or 5.x on Node.js 20, 22 or 24. The nodes appear in the **
 
 Errors of the input nodes go to Catch nodes as `msg.error` (with `msg.error.code` when known), and
 no message is sent. A typed field set to a type the editor does not offer fails before anything is
-touched (`INVALID_CONFIGURATION` for path fields).
+touched (`INVALID_CONFIGURATION` for path and active output fields).
+
+### Optional results and migration
+
+The **Output** fieldset selects a `msg`, `flow` or `global` destination. Enter `file`, not
+`msg.file`, for a message property. Blank, whitespace-only or absent targets disable result writes,
+not filesystem operations or forwarding. New-node suggestions are not runtime fallbacks. Results
+merge only with an existing object at the selected destination; no extra `msg.file` write occurs.
+
+For existing flows, explicitly select `file` to keep the previous metadata location. directory-action
+retains `property/propertyType`; directory-transfer and directory-watch use `target/targetType`.
+Create and delete now return complete objects with `success`, not standalone booleans. Update
+consumers of `file.content` or boolean results accordingly. A watcher without a target still emits
+an empty trigger message for each matching event (Node-RED may add `_msgid`).
 
 ### directory-action
 
@@ -29,17 +42,17 @@ is `msg.file = { action, path, recursive }`; `action` is `create`, `delete` or `
 
 **Output:**
 
-- create, delete: **Target** is set to `true`, and the directory metadata (`filetype: 'directory'`,
-  `path`, `dir`, `base`, `name`, `ext`) is merged into `msg.file`;
-- list: **Target** receives the metadata plus `contents`, an array of names.
+- Every action writes `action`, `success: true` and directory metadata (`filetype: 'directory'`,
+  `path`, `dir`, `base`, `name`, `ext`) only to the optional **Target**.
+- List also includes `contents`, an array of names.
 
-| Option                           | Default            | Description                                                                 |
-| -------------------------------- | ------------------ | --------------------------------------------------------------------------- |
-| Load configuration from msg.file | off                | Ignore the options below except Target and Advanced; read `msg.file`.       |
-| Action                           | List Contents      | Create, Delete or List Contents.                                            |
-| Source path                      | empty (`str`)      | Directory path: `msg`, `flow`, `global`, `str`, `jsonata` or `env`.         |
-| Recursive                        | on                 | Create: create missing parents. Delete: remove the contents too.            |
-| Target                           | `msg.file.content` | Where the result goes (`msg`, `flow`, `global`); empty means `msg.payload`. |
+| Option                           | Default       | Description                                                                 |
+| -------------------------------- | ------------- | --------------------------------------------------------------------------- |
+| Load configuration from msg.file | off           | Ignore the options below except Target and Advanced; read `msg.file`.       |
+| Action                           | List Contents | Create, Delete or List Contents.                                            |
+| Source path                      | empty (`str`) | Directory path: `msg`, `flow`, `global`, `str`, `jsonata` or `env`.         |
+| Recursive                        | on            | Create: create missing parents. Delete: remove the contents too.            |
+| Target                           | `msg.file`    | Optional complete result (`msg`, `flow`, `global`); empty disables writing. |
 
 Error codes: `DIRECTORY_PATH_MISSING`, `ACTION_MISSING`, `INVALID_ACTION`, and native codes such as
 `ENOENT` (list of a missing directory) or `ENOTEMPTY` (non-recursive delete of a non-empty one).
@@ -55,13 +68,15 @@ Error codes: `DIRECTORY_PATH_MISSING`, `ACTION_MISSING`, `INVALID_ACTION`, and n
 ### directory-transfer
 
 Copies or moves (renames) one directory. A move across devices falls back to copy and delete. When
-source and destination are the same path, the message passes through unchanged.
+source and destination are the same path, the message is forwarded with any configured operation
+result; no directory is copied or moved.
 
 **Input:** any message triggers the transfer. With **Load configuration from msg.file**, the
 request is `msg.file = { action, source, destination, recursive }`; `action` is `copy` or `move`,
 and an omitted `recursive` means off.
 
-**Output:** `msg.file` receives `filetype`, `action`, `source`, `destination`, and the metadata of
+**Output:** the optional **Target** receives `filetype`, `action`, `success: true`, `source`,
+`destination`, and the metadata of
 the destination (`path`, `dir`, `base`, `name`, `ext`).
 
 | Option                           | Default       | Description                                                                           |
@@ -146,6 +161,10 @@ Import them with **Menu → Import → Examples → @faigle/node-red-contrib-dir
 - `directory-transfer/03 Dynamic copy-move`: copy and move from `msg.file`.
 - `directory-watch/01 Watch files with custom output`: file events into a custom Target.
 - `directory-watch/02 Watch directories`: directory add and delete events.
+- `directory-watch/03 Watch directories`: file additions/deletions in a nested directory (Depth 1).
+
+Examples with file helpers require `@faigle/node-red-contrib-file`. They use `file-write` and
+`file-transfer` with Action Delete, not a `file-delete` node.
 
 ## License
 

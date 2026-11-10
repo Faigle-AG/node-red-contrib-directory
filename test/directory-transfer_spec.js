@@ -17,7 +17,7 @@ describe('directory-transfer node', function () {
     // Loads directory-transfer (n1) wired to a helper output node (out).
     function load(config) {
         return helper.load(directoryTransferNode, [
-            { id: 'n1', type: 'directory-transfer', wires: [['out']], ...config },
+            { id: 'n1', type: 'directory-transfer', target: 'file', wires: [['out']], ...config },
             { id: 'out', type: 'helper' },
         ]);
     }
@@ -47,6 +47,7 @@ describe('directory-transfer node', function () {
         assert.deepEqual(result.msg.file, {
             filetype: 'directory',
             action: 'copy',
+            success: true,
             source: work('src'),
             destination: work('copy'),
             path: work('copy'),

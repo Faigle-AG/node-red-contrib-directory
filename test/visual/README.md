@@ -50,6 +50,15 @@ To run one node, append its filename, for example `npm run test:visual -- file-r
 
 This covers **individual settings and visibility branches**, not every Cartesian combination or arbitrary possible text value. Coverage targets the package-specific Properties forms, not Node-RED's common Appearance/Description tabs or whole-editor preferences. Core rich JSON/JSONata expression editors, every theme/viewport and provider-specific response permutations are not exhaustively tested. Add explicit scenarios to the relevant node spec when a combination needs a regression test. The helper reads widget metadata and opens editors through Node-RED APIs, so a Node-RED editor upgrade may require adapting the helper as well as reviewing changed screenshots.
 
+## External example helpers
+
+`prerequisites/file.js` and `file.html` provide **canvas-only facades** for the documented
+`@faigle/node-red-contrib-file` prerequisite. Named `file-write` / `file-transfer` helpers render
+without installing or importing another package. Their constructors throw if execution is attempted;
+the real helpers' dialogs and runtime are tested by the file package, not by these facades. Actual
+use of the examples still requires the published file package. The fixture is test-only and is not
+included in the npm package.
+
 ## Safety and scope
 
 The fixture starts its own loopback-only server on an ephemeral port, with an empty temporary user directory and safe mode. Server-side guards reject deployment, injection, runtime start/restart and package mutation requests. A browser network guard rejects external requests. Email folder-refresh controls receive synthetic local folder data; they never call Graph. Consumers/watchers are not deployed and cannot connect to services or touch the example paths.

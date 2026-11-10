@@ -3,6 +3,7 @@
 const TYPES = {
     source: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
     destination: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
+    target: ['msg', 'flow', 'global'],
 };
 
 // Default for "Max entries": entries walked before a recursive copy (or cross-device move) starts.
@@ -14,6 +15,7 @@ module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
     const guard = require('./lib/path-guard');
     const { createError } = guard;
+    const { targetValue, validateTarget, writeTarget } = require('./lib/output')(RED);
 
     function DirectoryTransferNode(config) {
         RED.nodes.createNode(this, config);
@@ -24,6 +26,8 @@ module.exports = function (RED) {
         this.sourceType = config.sourceType || 'str';
         this.destination = config.destination;
         this.destinationType = config.destinationType || 'str';
+        this.target = targetValue(config.target);
+        this.targetType = config.targetType || 'msg';
         this.recursive = config.recursive !== false;
         // Editor-only safety settings; msg cannot change them.
         this.baseDir = guard.resolveBase(config.baseDir);
@@ -46,6 +50,8 @@ module.exports = function (RED) {
                 if (done) done();
             };
             try {
+                if (closing) return finishClosed();
+                validateTarget(node.target, node.targetType);
                 // Dynamic mode ignores the static paths, so their types are not checked there.
                 if (!node.dynamic) {
                     for (const field of ['source', 'destination']) {
@@ -85,7 +91,7 @@ module.exports = function (RED) {
 
                 if (srcPath === dstPath) {
                     node.log('Source and Destination path are the same');
-                    finishAction('Ignored');
+                    await finishAction('Ignored');
                     return;
                 }
 
@@ -110,6 +116,7 @@ module.exports = function (RED) {
                 var file = {
                     filetype: 'directory',
                     action: currentAction,
+                    success: true,
                     source: srcPath,
                     destination: dstPath,
                     path: dstPath,
@@ -132,8 +139,7 @@ module.exports = function (RED) {
                 switch (currentAction) {
                     case 'copy':
                         if (!(await copyTree())) return finishClosed();
-                        msg.file = { ...msg.file, ...file };
-                        finishAction(`Copied ${path.basename(srcPath)}`);
+                        await finishAction(`Copied ${path.basename(srcPath)}`);
                         break;
 
                     case 'move':
@@ -150,13 +156,19 @@ module.exports = function (RED) {
                                 force: true,
                             });
                         }
-                        msg.file = { ...msg.file, ...file };
-                        finishAction(`Moved ${path.basename(srcPath)}`);
+                        await finishAction(`Moved ${path.basename(srcPath)}`);
                         break;
                 }
 
-                function finishAction(statusText) {
+                async function finishAction(statusText) {
                     // The operation may have completed after close.
+                    if (closing) return finishClosed();
+                    if (file) {
+                        await writeTarget(node, node.target, node.targetType, msg, file, {
+                            merge: true,
+                            isClosing,
+                        });
+                    }
                     if (closing) return finishClosed();
                     node.status.succeeded(statusText);
                     send(msg);

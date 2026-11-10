@@ -16,7 +16,7 @@
             target: {
                 value: 'file',
                 validate: function (v) {
-                    if (!v || v.trim() === '') return false;
+                    if (!v || v.trim() === '') return true;
                     var builtInValidator = RED.validators.typedInput('targetType');
                     return builtInValidator.call(this, v);
                 },
@@ -56,6 +56,13 @@
         },
 
         oneditprepare: function () {
+            const defaults = this._def && this._def.defaults;
+            for (const [key, spec] of Object.entries(defaults || {})) {
+                if (this[key] !== undefined && this[key] !== null && this[key] !== '') continue;
+                const input = $('#node-input-' + key);
+                if (typeof spec.value === 'number') input.val(spec.value);
+                if (typeof spec.value === 'boolean') input.prop('checked', spec.value);
+            }
             $('#node-input-source').typedInput({
                 default: 'str',
                 types: ['flow', 'global', 'str', 'jsonata', 'env'],
@@ -222,7 +229,7 @@
             <div class="form-row" id="row-stabilityThreshold">
                 <label for="node-input-stabilityThreshold">
                     <i class="fa fa-hourglass-half"></i>
-                    Threshold
+                    Threshold (ms)
                 </label>
                 <input type="number" id="node-input-stabilityThreshold" />
             </div>
@@ -236,46 +243,51 @@
             </div>
         </fieldset>
 
-        <div class="form-row">
-            <label for="node-input-target">
-                <i class="fa fa-arrow-right"></i>
-                Target
-            </label>
-            <input type="text" id="node-input-target" />
-            <input type="hidden" id="node-input-targetType" />
-        </div>
-
-        <div class="form-row">
-            <a href="#" id="node-advanced-toggle">
-                <i class="fa fa-caret-right"></i>
-                Advanced
-            </a>
-        </div>
-        <div id="node-advanced" style="display: none">
-            <div class="form-row flex-checkbox-row">
-                <input type="checkbox" id="node-input-followSymlinks" />
-                <label for="node-input-followSymlinks">
-                    <i class="fa fa-link"></i>
-                    Follow symlinks
+        <fieldset class="node-red-fieldset">
+            <legend>Output</legend>
+            <div class="form-row">
+                <label for="node-input-target">
+                    <i class="fa fa-arrow-right"></i>
+                    Target
                 </label>
+                <input type="text" id="node-input-target" placeholder="Empty: no event data" />
+                <input type="hidden" id="node-input-targetType" />
             </div>
+        </fieldset>
 
-            <div class="form-row flex-checkbox-row">
-                <input type="checkbox" id="node-input-usePolling" />
-                <label for="node-input-usePolling">
-                    <i class="fa fa-refresh"></i>
-                    Use polling
-                </label>
-            </div>
+        <fieldset class="node-red-fieldset">
+            <legend>
+                <a href="#" id="node-advanced-toggle">
+                    <i class="fa fa-caret-right"></i>
+                    Advanced
+                </a>
+            </legend>
+            <div id="node-advanced" style="display: none">
+                <div class="form-row flex-checkbox-row">
+                    <input type="checkbox" id="node-input-followSymlinks" />
+                    <label for="node-input-followSymlinks">
+                        <i class="fa fa-link"></i>
+                        Follow symlinks
+                    </label>
+                </div>
 
-            <div class="form-row" id="row-pollInterval">
-                <label for="node-input-pollInterval">
-                    <i class="fa fa-tachometer"></i>
-                    Poll interval
-                </label>
-                <input type="number" id="node-input-pollInterval" min="1" step="1" />
+                <div class="form-row flex-checkbox-row">
+                    <input type="checkbox" id="node-input-usePolling" />
+                    <label for="node-input-usePolling">
+                        <i class="fa fa-refresh"></i>
+                        Use polling
+                    </label>
+                </div>
+
+                <div class="form-row" id="row-pollInterval">
+                    <label for="node-input-pollInterval">
+                        <i class="fa fa-tachometer"></i>
+                        Poll interval (ms)
+                    </label>
+                    <input type="number" id="node-input-pollInterval" min="1" step="1" />
+                </div>
             </div>
-        </div>
+        </fieldset>
     </div>
 </script>
 
@@ -290,7 +302,7 @@ A node that watches a directory to detect added, changed, and deleted files or d
   Path of the directory to watch.
 
 - **Target** _msg | flow | global_ \
-  The property where the complete watch event object will be stored. Defaults to `msg.file`.
+  Optional property where the complete watch event is stored. New nodes suggest `file` (in `msg`). Empty or unconfigured means no event data is written; the node still emits an empty trigger message per matching event.
 
 - **Events** _checkboxes_ \
   Select which events will trigger a message: Add, Change, or Delete.
@@ -322,7 +334,7 @@ A node that watches a directory to detect added, changed, and deleted files or d
 ### Outputs
 
 - **configured output property** _object_ \
-  The object containing the event details. Defaults to `msg.file`.
+  The complete event object. The fields below illustrate Target `file`; a custom Target receives the whole object instead.
 
   - **msg.file.action** _string_ \
     The event that triggered the node (`add`, `change`, or `delete`).

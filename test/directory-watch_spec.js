@@ -20,6 +20,7 @@ describe('directory-watch node', function () {
             {
                 id: 'n1',
                 type: 'directory-watch',
+                target: 'file',
                 source: watched,
                 sourceType: 'str',
                 depth: 0,

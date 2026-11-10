@@ -4,7 +4,7 @@
         "type": "comment",
         "name": "01 Static copy with setup",
         "info": "Creates source/nested so the copied or moved directory has visible contents. Run cleanup before repeating a move (a non-empty destination cannot be replaced).\n\nDeploy, then click the numbered Inject buttons in order. Results appear in Debug. Nothing is written until you click. Paths are relative to Node-RED's working directory; no repository checkout or environment variables are needed. Only use the example folder for disposable data. Writes replace their sample files. Cleanup: remove ./node-red-examples/directory/transfer-1 when finished.",
-        "x": 220,
+        "x": 230,
         "y": 40,
         "wires": []
     },
@@ -18,13 +18,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 120,
-        "wires": [
-            [
-                "8797fe0a6e918896"
-            ]
-        ]
+        "x": 230,
+        "y": 80,
+        "wires": [["8797fe0a6e918896"]]
     },
     {
         "id": "8797fe0a6e918896",
@@ -37,13 +33,10 @@
         "property": "result",
         "propertyType": "msg",
         "recursive": true,
-        "x": 440,
-        "y": 120,
-        "wires": [
-            [
-                "bb69f92ac30c70a3"
-            ]
-        ]
+        "x": 460,
+        "y": 80,
+        "wires": [["bb69f92ac30c70a3"]],
+        "maxEntries": 100000
     },
     {
         "id": "bb69f92ac30c70a3",
@@ -56,13 +49,12 @@
         "destination": "./node-red-examples/directory/transfer-1/copy",
         "destinationType": "str",
         "recursive": true,
-        "x": 740,
-        "y": 120,
-        "wires": [
-            [
-                "0b9506c21ad82213"
-            ]
-        ]
+        "x": 660,
+        "y": 80,
+        "wires": [["0b9506c21ad82213"]],
+        "target": "file",
+        "targetType": "msg",
+        "maxEntries": 100000
     },
     {
         "id": "0b9506c21ad82213",
@@ -74,8 +66,8 @@
         "tostatus": false,
         "complete": "file",
         "targetType": "msg",
-        "x": 1000,
-        "y": 120,
+        "x": 840,
+        "y": 80,
         "wires": []
     },
     {
@@ -88,13 +80,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 320,
-        "wires": [
-            [
-                "7d19705c67f8b911"
-            ]
-        ]
+        "x": 180,
+        "y": 140,
+        "wires": [["7d19705c67f8b911"]]
     },
     {
         "id": "7d19705c67f8b911",
@@ -107,13 +95,10 @@
         "property": "result",
         "propertyType": "msg",
         "recursive": true,
-        "x": 440,
-        "y": 320,
-        "wires": [
-            [
-                "bf3fd5a7a1564e7f"
-            ]
-        ]
+        "x": 460,
+        "y": 140,
+        "wires": [["bf3fd5a7a1564e7f"]],
+        "maxEntries": 100000
     },
     {
         "id": "bf3fd5a7a1564e7f",
@@ -125,8 +110,8 @@
         "tostatus": false,
         "complete": "result",
         "targetType": "msg",
-        "x": 1000,
-        "y": 320,
+        "x": 850,
+        "y": 140,
         "wires": []
     }
 ]

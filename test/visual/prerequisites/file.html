@@ -1,0 +1,74 @@
+<script type="text/javascript">
+    // Canvas-only facade; the file package owns the real dialogs and runtime tests.
+    for (const type of ['file-write', 'file-transfer']) {
+        const defaults = {};
+        for (const key of [
+            'name',
+            'action',
+            'dynamic',
+            'target',
+            'targetType',
+            'output',
+            'outputType',
+            'source',
+            'sourceType',
+            'destination',
+            'destinationType',
+            'data',
+            'dataType',
+            'createDir',
+            'baseDir',
+            'allowUNC',
+        ])
+            defaults[key] = { value: '' };
+        RED.nodes.registerType(type, {
+            category: 'storage',
+            color: '#DEB887',
+            defaults,
+            inputs: 1,
+            outputs: 1,
+            icon: type === 'file-write' ? 'file-out.svg' : 'font-awesome/fa-files-o',
+            label: function () {
+                return this.name || type;
+            },
+        });
+    }
+</script>
+
+<link rel="stylesheet" href="resources/@faigle/node-red-runtime-utils/editor.css" />
+
+<script type="text/html" data-template-name="file-write">
+    <div class="faigle-node-editor">
+        <p>
+            Editor-only prerequisite facade. Real settings belong to @faigle/node-red-contrib-file.
+        </p>
+        <div class="form-row">
+            <label for="node-input-name">Name</label>
+            <input type="text" id="node-input-name" />
+        </div>
+    </div>
+</script>
+
+<script type="text/html" data-template-name="file-transfer">
+    <div class="faigle-node-editor">
+        <p>
+            Editor-only prerequisite facade. Real settings belong to @faigle/node-red-contrib-file.
+        </p>
+        <div class="form-row">
+            <label for="node-input-name">Name</label>
+            <input type="text" id="node-input-name" />
+        </div>
+    </div>
+</script>
+
+<!-- @formatter:off -->
+<!-- prettier-ignore -->
+<script type="text/markdown" data-help-name="file-write">
+Canvas-only external-package facade. This fixture cannot execute or validate the real file node.
+</script>
+
+<!-- @formatter:off -->
+<!-- prettier-ignore -->
+<script type="text/markdown" data-help-name="file-transfer">
+Canvas-only external-package facade. This fixture cannot execute or validate the real file node.
+</script>

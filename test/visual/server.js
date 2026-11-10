@@ -53,6 +53,8 @@ const server = http.createServer((req, res) => {
 });
 RED.init(server, {
     userDir,
+    // Canvas-only external prerequisite; never load a sibling package or deploy it.
+    nodesDir: path.join(__dirname, 'prerequisites'),
     flowFile: 'visual-flows.json',
     credentialSecret: 'disposable-visual-test-key',
     safeMode: true,

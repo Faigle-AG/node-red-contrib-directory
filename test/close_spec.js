@@ -45,7 +45,7 @@ function holdCalls(node, method) {
 // Loads the node under test (n1) wired to a helper output node (out).
 function load(nodeModule, node) {
     return helper.load(nodeModule, [
-        { id: 'n1', ...node, wires: [['out']] },
+        { id: 'n1', property: 'result', target: 'file', ...node, wires: [['out']] },
         { id: 'out', type: 'helper' },
     ]);
 }

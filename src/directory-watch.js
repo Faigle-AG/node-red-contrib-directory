@@ -38,6 +38,7 @@ module.exports = function (RED) {
     }
 
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const { targetValue, validateTarget, writeTarget } = require('./lib/output')(RED);
 
     function createError(message, code) {
         const err = new Error(message);
@@ -49,12 +50,13 @@ module.exports = function (RED) {
         RED.nodes.createNode(this, config);
 
         this.sourceType = config.sourceType || 'str';
-        this.target = config.target || 'file';
+        this.target = targetValue(config.target);
         this.targetType = config.targetType || 'msg';
         this.ignoredFilesType = config.ignoredFilesType || 're';
         this.depth = parseInt(config.depth) || 0;
         this.awaitWriteFinish = config.awaitWriteFinish;
-        this.stabilityThreshold = parseInt(config.stabilityThreshold) || 2000;
+        const threshold = parseInt(config.stabilityThreshold, 10);
+        this.stabilityThreshold = Number.isFinite(threshold) ? Math.max(0, threshold) : 2000;
         this.ignoreInitial = config.ignoreInitial;
         this.ignoredFiles = config.ignoredFiles || false;
         this.watchAdd = config.watchAdd;
@@ -150,7 +152,9 @@ module.exports = function (RED) {
                     const msg = {};
                     const file = createMsg(filename, stats, eventType, fileType);
 
-                    await node.setTypedProperty(node.target, node.targetType, msg, file);
+                    await writeTarget(node, node.target, node.targetType, msg, file, {
+                        isClosing: () => stopped,
+                    });
                     if (stopped) return;
                     node.send(msg);
                 } catch (err) {
@@ -198,8 +202,10 @@ module.exports = function (RED) {
             );
             return;
         }
-        if (!TYPES.target.includes(node.targetType)) {
-            fail(new Error(`Unsupported target property type: ${node.targetType}`));
+        try {
+            validateTarget(node.target, node.targetType);
+        } catch (err) {
+            fail(err);
             return;
         }
         // A blank pattern is never used, so its type is not checked.

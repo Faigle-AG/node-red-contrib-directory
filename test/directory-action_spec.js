@@ -42,16 +42,18 @@ describe('directory-action node', function () {
         fs.rmSync(workDir, { recursive: true, force: true });
     });
 
-    it('creates a directory with its parents and merges its metadata into msg.file', async function () {
+    it('creates a directory with its parents and sends all metadata to the selected Target', async function () {
         const target = work('create', 'nested');
         await load({ action: 'create', source: target, sourceType: 'str', property: 'payload' });
 
         const result = await trigger(helper, 'n1', 'out', {});
 
         assert.ok(fs.statSync(target).isDirectory());
-        assert.equal(result.msg.payload, true);
-        assert.deepEqual(result.msg.file, {
+        assert.equal(result.msg.file, undefined);
+        assert.deepEqual(result.msg.payload, {
             filetype: 'directory',
+            action: 'create',
+            success: true,
             path: target,
             dir: work('create'),
             name: 'nested',
@@ -69,6 +71,8 @@ describe('directory-action node', function () {
 
         assert.deepEqual(result.msg.payload, {
             filetype: 'directory',
+            action: 'list',
+            success: true,
             path: work('src'),
             dir: workDir,
             name: 'src',
@@ -79,14 +83,12 @@ describe('directory-action node', function () {
         assert.equal(result.msg.file, undefined);
     });
 
-    it('legacy: a flow saved without Target and source type lists into msg.payload, merging msg.file', async function () {
+    it('a flow saved without Target still lists but preserves incoming fields', async function () {
         await load({ action: 'list', source: work('src') });
 
         const result = await trigger(helper, 'n1', 'out', { file: { keep: 1 } });
 
-        assert.deepEqual(result.msg.payload.contents, ['a.txt', 'sub']);
-        assert.equal(result.msg.payload.keep, 1);
-        assert.equal(result.msg.payload.filetype, 'directory');
+        assert.equal(result.msg.payload, undefined);
         assert.deepEqual(result.msg.file, { keep: 1 }, 'list does not assign msg.file');
         assert.equal(lastStatusText(result), 'Listed 2 items');
     });
@@ -97,9 +99,11 @@ describe('directory-action node', function () {
         const result = await trigger(helper, 'n1', 'out', {});
 
         assert.equal(fs.existsSync(work('src')), false);
-        assert.equal(result.msg.payload, true);
-        assert.equal(result.msg.file.filetype, 'directory');
-        assert.equal(result.msg.file.path, work('src'));
+        assert.equal(result.msg.payload.success, true);
+        assert.equal(result.msg.payload.action, 'delete');
+        assert.equal(result.msg.payload.filetype, 'directory');
+        assert.equal(result.msg.payload.path, work('src'));
+        assert.equal(result.msg.file, undefined);
     });
 
     it('runs from msg.file and keeps its other fields', async function () {
@@ -111,20 +115,23 @@ describe('directory-action node', function () {
         });
 
         assert.ok(fs.existsSync(target));
-        assert.equal(result.msg.payload, true);
+        assert.equal(result.msg.payload.success, true);
+        assert.equal(result.msg.payload.path, target);
+        assert.equal(result.msg.file.filetype, undefined);
         assert.equal(result.msg.file.action, 'create');
         assert.equal(result.msg.file.path, target);
         assert.equal(result.msg.file.recursive, true);
         assert.equal(result.msg.file.extra, 'preserved');
     });
 
-    it('legacy: deleting a missing directory succeeds and sets the result to true', async function () {
+    it('deleting a missing directory reports success in the complete result', async function () {
         await load({ action: 'delete', source: work('nope'), property: 'payload' });
 
         const result = await trigger(helper, 'n1', 'out', {});
 
-        assert.equal(result.msg.payload, true);
-        assert.equal(result.msg.file.deleted, undefined);
+        assert.equal(result.msg.payload.success, true);
+        assert.equal(result.msg.payload.action, 'delete');
+        assert.equal(result.msg.file, undefined);
         assert.equal(lastStatusText(result), 'Deleted nope');
     });
 
@@ -138,7 +145,7 @@ describe('directory-action node', function () {
 
         const result = await trigger(helper, 'n1', 'out', {}, { settleMs: 50 });
 
-        assert.equal(result.msg.payload, true);
+        assert.equal(result.msg.payload.success, true);
         assert.equal(fs.existsSync(work('empty')), false);
         assert.equal(lastStatusText(result), 'Deleted empty');
         assert.deepEqual(result.extra, { outputs: 0, errors: 0 });

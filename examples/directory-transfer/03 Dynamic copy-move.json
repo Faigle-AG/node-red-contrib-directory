@@ -4,7 +4,7 @@
         "type": "comment",
         "name": "03 Dynamic copy-move",
         "info": "Creates source/nested so the copied or moved directory has visible contents. Run cleanup before repeating a move (a non-empty destination cannot be replaced).\n\nDeploy, then click the numbered Inject buttons in order. Results appear in Debug. Nothing is written until you click. Paths are relative to Node-RED's working directory; no repository checkout or environment variables are needed. Only use the example folder for disposable data. Writes replace their sample files. Cleanup: remove ./node-red-examples/directory/transfer-3 when finished.",
-        "x": 220,
+        "x": 200,
         "y": 40,
         "wires": []
     },
@@ -24,13 +24,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 120,
-        "wires": [
-            [
-                "9d6273459b7b9065"
-            ]
-        ]
+        "x": 210,
+        "y": 80,
+        "wires": [["9d6273459b7b9065"]]
     },
     {
         "id": "9d6273459b7b9065",
@@ -44,12 +40,9 @@
         "propertyType": "msg",
         "recursive": true,
         "x": 440,
-        "y": 120,
-        "wires": [
-            [
-                "06791517810b9377"
-            ]
-        ]
+        "y": 80,
+        "wires": [["06791517810b9377"]],
+        "maxEntries": 100000
     },
     {
         "id": "06791517810b9377",
@@ -62,13 +55,12 @@
         "destination": "./node-red-examples/directory/transfer-3/copy",
         "destinationType": "str",
         "recursive": true,
-        "x": 740,
-        "y": 120,
-        "wires": [
-            [
-                "96727c6d8f3092da"
-            ]
-        ]
+        "x": 660,
+        "y": 80,
+        "wires": [["96727c6d8f3092da"]],
+        "target": "file",
+        "targetType": "msg",
+        "maxEntries": 100000
     },
     {
         "id": "96727c6d8f3092da",
@@ -80,8 +72,8 @@
         "tostatus": false,
         "complete": "file",
         "targetType": "msg",
-        "x": 1000,
-        "y": 120,
+        "x": 840,
+        "y": 80,
         "wires": []
     },
     {
@@ -100,13 +92,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 220,
-        "wires": [
-            [
-                "56977d8f5e2b78a1"
-            ]
-        ]
+        "x": 180,
+        "y": 140,
+        "wires": [["56977d8f5e2b78a1"]]
     },
     {
         "id": "56977d8f5e2b78a1",
@@ -119,13 +107,12 @@
         "destination": "",
         "destinationType": "str",
         "recursive": true,
-        "x": 740,
-        "y": 220,
-        "wires": [
-            [
-                "41528287c3180bcb"
-            ]
-        ]
+        "x": 450,
+        "y": 140,
+        "wires": [["41528287c3180bcb"]],
+        "target": "file",
+        "targetType": "msg",
+        "maxEntries": 100000
     },
     {
         "id": "41528287c3180bcb",
@@ -137,8 +124,8 @@
         "tostatus": false,
         "complete": "file",
         "targetType": "msg",
-        "x": 1000,
-        "y": 220,
+        "x": 840,
+        "y": 140,
         "wires": []
     },
     {
@@ -152,12 +139,8 @@
         "onceDelay": 0.1,
         "topic": "",
         "x": 160,
-        "y": 320,
-        "wires": [
-            [
-                "da0460853afa2d7e"
-            ]
-        ]
+        "y": 200,
+        "wires": [["da0460853afa2d7e"]]
     },
     {
         "id": "da0460853afa2d7e",
@@ -171,12 +154,9 @@
         "propertyType": "msg",
         "recursive": true,
         "x": 440,
-        "y": 320,
-        "wires": [
-            [
-                "98cd692f385c481d"
-            ]
-        ]
+        "y": 200,
+        "wires": [["98cd692f385c481d"]],
+        "maxEntries": 100000
     },
     {
         "id": "98cd692f385c481d",
@@ -188,8 +168,8 @@
         "tostatus": false,
         "complete": "result",
         "targetType": "msg",
-        "x": 1000,
-        "y": 320,
+        "x": 850,
+        "y": 200,
         "wires": []
     }
 ]

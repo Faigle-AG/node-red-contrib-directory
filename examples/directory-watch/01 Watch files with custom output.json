@@ -3,8 +3,8 @@
         "id": "9dad103d5eb5f5ab",
         "type": "comment",
         "name": "01 Watch files with custom output",
-        "info": "Before deploying the watcher, create the folder ./node-red-examples/directory/watch-1 in Node-RED's working directory. Alternatively click 1. Create watched folder, then redeploy the watcher (disable it, deploy, enable it, deploy). The watcher starts on deploy (read-only) and needs an existing folder. Wait for Listening, then click the other buttons at least two seconds apart. Events appear in the upper Debug node. No additional contrib packages are required. Disable/delete the watcher before removing its root folder.\n\nDeploy, then click the numbered Inject buttons in order. Results appear in Debug. Nothing is written until you click. Paths are relative to Node-RED's working directory; no repository checkout or environment variables are needed. Only use the example folder for disposable data. Writes replace their sample files. Cleanup: remove ./node-red-examples/directory/watch-1 when finished.",
-        "x": 220,
+        "info": "Prerequisite: install @faigle/node-red-contrib-file for the file-write/file-transfer helpers. Deletion uses file-transfer with Action Delete; there is no file-delete node.\n\nBefore deploying the watcher, create the folder ./node-red-examples/directory/watch-1 in Node-RED's working directory. Alternatively click 1. Create watched folder, then redeploy the watcher (disable it, deploy, enable it, deploy). The watcher starts on deploy (read-only) and needs an existing folder. Wait for Listening, then click the other buttons at least two seconds apart. Events appear in the upper Debug node. Disable/delete the watcher before removing its root folder.\n\nDeploy, then click the numbered Inject buttons in order. Results appear in Debug. Nothing is written until you click. Paths are relative to Node-RED's working directory; no repository checkout or environment variables are needed. Only use the example folder for disposable data. Writes replace their sample files. Cleanup: remove ./node-red-examples/directory/watch-1 when finished.",
+        "x": 240,
         "y": 40,
         "wires": []
     },
@@ -27,13 +27,10 @@
         "ignoreInitial": true,
         "ignoredFiles": "",
         "ignoredFilesType": "re",
-        "x": 440,
-        "y": 120,
-        "wires": [
-            [
-                "acb28c19c223d02c"
-            ]
-        ]
+        "x": 190,
+        "y": 80,
+        "wires": [["acb28c19c223d02c"]],
+        "pollInterval": 100
     },
     {
         "id": "acb28c19c223d02c",
@@ -45,8 +42,8 @@
         "tostatus": false,
         "complete": "watchEvent",
         "targetType": "msg",
-        "x": 1000,
-        "y": 120,
+        "x": 710,
+        "y": 80,
         "wires": []
     },
     {
@@ -59,13 +56,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 220,
-        "wires": [
-            [
-                "11abe9f079184942"
-            ]
-        ]
+        "x": 210,
+        "y": 140,
+        "wires": [["11abe9f079184942"]]
     },
     {
         "id": "11abe9f079184942",
@@ -79,12 +72,9 @@
         "propertyType": "msg",
         "recursive": true,
         "x": 440,
-        "y": 220,
-        "wires": [
-            [
-                "d5dc824beacdca33"
-            ]
-        ]
+        "y": 140,
+        "wires": [["d5dc824beacdca33"]],
+        "maxEntries": 100000
     },
     {
         "id": "d5dc824beacdca33",
@@ -96,8 +86,8 @@
         "tostatus": false,
         "complete": "result",
         "targetType": "msg",
-        "x": 1000,
-        "y": 220,
+        "x": 690,
+        "y": 140,
         "wires": []
     },
     {
@@ -116,31 +106,26 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 320,
-        "wires": [
-            [
-                "f57deda52ad61a16"
-            ]
-        ]
+        "x": 170,
+        "y": 200,
+        "wires": [["f57deda52ad61a16"]]
     },
     {
         "id": "f57deda52ad61a16",
-        "type": "file",
         "name": "Write watched file",
-        "filename": "./node-red-examples/directory/watch-1/sample.txt",
-        "filenameType": "str",
-        "appendNewline": false,
+        "dynamic": false,
+        "x": 450,
+        "y": 200,
+        "wires": [["3c581a9890016583"]],
+        "type": "file-write",
+        "action": "write",
+        "target": "./node-red-examples/directory/watch-1/sample.txt",
+        "targetType": "str",
+        "data": "payload",
+        "dataType": "msg",
         "createDir": true,
-        "overwriteFile": "true",
-        "encoding": "utf8",
-        "x": 440,
-        "y": 320,
-        "wires": [
-            [
-                "3c581a9890016583"
-            ]
-        ]
+        "output": "file",
+        "outputType": "msg"
     },
     {
         "id": "3c581a9890016583",
@@ -152,8 +137,8 @@
         "tostatus": false,
         "complete": "true",
         "targetType": "msg",
-        "x": 1000,
-        "y": 320,
+        "x": 710,
+        "y": 200,
         "wires": []
     },
     {
@@ -172,31 +157,26 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 420,
-        "wires": [
-            [
-                "d5deb73f2d0301fe"
-            ]
-        ]
+        "x": 170,
+        "y": 260,
+        "wires": [["d5deb73f2d0301fe"]]
     },
     {
         "id": "d5deb73f2d0301fe",
-        "type": "file",
         "name": "Append watched file",
-        "filename": "./node-red-examples/directory/watch-1/sample.txt",
-        "filenameType": "str",
-        "appendNewline": false,
+        "dynamic": false,
+        "x": 460,
+        "y": 260,
+        "wires": [["b609b8826ba38975"]],
+        "type": "file-write",
+        "action": "append",
+        "target": "./node-red-examples/directory/watch-1/sample.txt",
+        "targetType": "str",
+        "data": "payload",
+        "dataType": "msg",
         "createDir": true,
-        "overwriteFile": "false",
-        "encoding": "utf8",
-        "x": 440,
-        "y": 420,
-        "wires": [
-            [
-                "b609b8826ba38975"
-            ]
-        ]
+        "output": "file",
+        "outputType": "msg"
     },
     {
         "id": "b609b8826ba38975",
@@ -208,8 +188,8 @@
         "tostatus": false,
         "complete": "true",
         "targetType": "msg",
-        "x": 1000,
-        "y": 420,
+        "x": 710,
+        "y": 260,
         "wires": []
     },
     {
@@ -228,31 +208,26 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 520,
-        "wires": [
-            [
-                "4330f5ba911cbd86"
-            ]
-        ]
+        "x": 170,
+        "y": 320,
+        "wires": [["4330f5ba911cbd86"]]
     },
     {
         "id": "4330f5ba911cbd86",
-        "type": "file",
         "name": "Delete watched file",
-        "filename": "./node-red-examples/directory/watch-1/sample.txt",
-        "filenameType": "str",
-        "appendNewline": false,
-        "createDir": true,
-        "overwriteFile": "delete",
-        "encoding": "utf8",
-        "x": 440,
-        "y": 520,
-        "wires": [
-            [
-                "50d7c2d7f1eb27a9"
-            ]
-        ]
+        "dynamic": false,
+        "x": 450,
+        "y": 320,
+        "wires": [["50d7c2d7f1eb27a9"]],
+        "type": "file-transfer",
+        "action": "delete",
+        "source": "./node-red-examples/directory/watch-1/sample.txt",
+        "sourceType": "str",
+        "destination": "",
+        "destinationType": "str",
+        "createDir": false,
+        "target": "file",
+        "targetType": "msg"
     },
     {
         "id": "50d7c2d7f1eb27a9",
@@ -264,8 +239,8 @@
         "tostatus": false,
         "complete": "true",
         "targetType": "msg",
-        "x": 1000,
-        "y": 520,
+        "x": 710,
+        "y": 320,
         "wires": []
     }
 ]

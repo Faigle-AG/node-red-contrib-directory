@@ -4,7 +4,7 @@
         "type": "comment",
         "name": "02 Dynamic actions",
         "info": "Creates a nested folder and lists its parent. List results include contents. Create/delete results are true. Delete recursively removes only this example folder.\n\nDeploy, then click the numbered Inject buttons in order. Results appear in Debug. Nothing is written until you click. Paths are relative to Node-RED's working directory; no repository checkout or environment variables are needed. Only use the example folder for disposable data. Writes replace their sample files. Cleanup: remove ./node-red-examples/directory/action-2 when finished.",
-        "x": 220,
+        "x": 190,
         "y": 40,
         "wires": []
     },
@@ -19,13 +19,10 @@
         "property": "result",
         "propertyType": "msg",
         "recursive": true,
-        "x": 440,
+        "x": 380,
         "y": 120,
-        "wires": [
-            [
-                "8d7257aa9a3eca1d"
-            ]
-        ]
+        "wires": [["8d7257aa9a3eca1d"]],
+        "maxEntries": 100000
     },
     {
         "id": "8d7257aa9a3eca1d",
@@ -37,7 +34,7 @@
         "tostatus": false,
         "complete": "result",
         "targetType": "msg",
-        "x": 1000,
+        "x": 590,
         "y": 120,
         "wires": []
     },
@@ -58,12 +55,8 @@
         "onceDelay": 0.1,
         "topic": "",
         "x": 160,
-        "y": 120,
-        "wires": [
-            [
-                "91d1539221c31bb9"
-            ]
-        ]
+        "y": 80,
+        "wires": [["91d1539221c31bb9"]]
     },
     {
         "id": "1f7ef1aea9931314",
@@ -81,13 +74,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 210,
-        "wires": [
-            [
-                "91d1539221c31bb9"
-            ]
-        ]
+        "x": 150,
+        "y": 120,
+        "wires": [["91d1539221c31bb9"]]
     },
     {
         "id": "fc1b2fb724d96d5c",
@@ -106,11 +95,7 @@
         "onceDelay": 0.1,
         "topic": "",
         "x": 160,
-        "y": 300,
-        "wires": [
-            [
-                "91d1539221c31bb9"
-            ]
-        ]
+        "y": 160,
+        "wires": [["91d1539221c31bb9"]]
     }
 ]

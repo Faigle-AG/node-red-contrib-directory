@@ -8,6 +8,8 @@ const helper = require('node-red-node-test-helper');
 const { util } = require('@node-red/util');
 const { exampleFiles, readExample, loadExample } = require('./helpers/examples');
 const { loadEditor } = require('./helpers/editor');
+const filePrerequisite = require('./helpers/file-prerequisite');
+const PREREQUISITES = new Set(['file-write', 'file-transfer']);
 
 helper.init(require.resolve('node-red'));
 
@@ -31,8 +33,6 @@ const CORE = new Set([
     'change',
     'function',
     'switch',
-    'file',
-    'file in',
     'catch',
     'status',
     'delay',
@@ -71,9 +71,18 @@ describe('example import contracts', function () {
                 assert.ok(!allIds.has(node.id), `ID collides with another example: ${node.id}`);
                 allIds.add(node.id);
                 assert.ok(
-                    CORE.has(node.type) || editors.has(node.type),
+                    CORE.has(node.type) || editors.has(node.type) || PREREQUISITES.has(node.type),
                     `unknown node: ${node.type}`,
                 );
+                if (PREREQUISITES.has(node.type))
+                    assert.ok(
+                        flow.some(
+                            (n) =>
+                                n.type === 'comment' &&
+                                n.info.includes('@faigle/node-red-contrib-file'),
+                        ),
+                        'file helper prerequisite is documented',
+                    );
                 assert.ok(!node.disabled && !node.d, 'example is not silently disabled');
                 if (node.z) assert.equal(ids.get(node.z)?.type, 'tab');
                 for (const outputs of node.wires || [])
@@ -143,7 +152,9 @@ describe('published directory examples run', function () {
             const watcher = flow.find((n) => n.type === 'directory-watch');
             // The example explicitly requires the watched folder to exist before deploy.
             if (watcher) fs.mkdirSync(watcher.source, { recursive: true });
+            const fileCalls = [];
             const { click, messages, errors } = await loadExample(flow, [
+                filePrerequisite(workDir, fileCalls),
                 require('../src/directory-action'),
                 require('../src/directory-transfer'),
                 require('../src/directory-watch'),
@@ -171,11 +182,25 @@ describe('published directory examples run', function () {
                     .map(({ value }) => value);
                 assert.deepEqual(
                     events.map((event) => event.action),
-                    watcher.filterFiles ? ['add', 'change', 'delete'] : ['add', 'delete'],
+                    watcher.watchChange ? ['add', 'change', 'delete'] : ['add', 'delete'],
                 );
                 assert.ok(
                     events.every(
                         (event) => event.filetype === (watcher.filterFiles ? 'file' : 'directory'),
+                    ),
+                );
+            }
+            assert.equal(fileCalls.length, flow.filter((n) => PREREQUISITES.has(n.type)).length);
+            if (path.basename(file) === '03 Watch directories.json') {
+                assert.deepEqual(
+                    fileCalls.map((call) => call.action),
+                    ['write', 'delete'],
+                );
+                const events = messages.filter(({ id }) => watcher.wires[0].includes(id));
+                assert.ok(
+                    events.every(
+                        ({ value }) =>
+                            value.path === path.join(watcher.source, 'nested/sample.txt'),
                     ),
                 );
             }

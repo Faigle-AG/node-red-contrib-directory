@@ -6,7 +6,7 @@ const { loadEditor } = require('./helpers/editor');
 // Topic colour from the shared palette: Directory Operations (Warm Amber).
 const COLOR = '#E6B86A';
 
-// Main-dialog fields of each editor before the security fixes (commit 4d9f411), in order.
+// Main-dialog fields in order, including the optional operation-result targets.
 const BASELINE_FIELDS = {
     'directory-action': [
         'name',
@@ -27,6 +27,8 @@ const BASELINE_FIELDS = {
         'destination',
         'destinationType',
         'recursive',
+        'target',
+        'targetType',
     ],
     'directory-watch': [
         'name',
@@ -127,7 +129,7 @@ describe('directory editors', function () {
                 );
             });
 
-            it('keeps the main dialog as before the security fixes and adds no warning rows', function () {
+            it('keeps operation/output controls in the main dialog and adds no warning rows', function () {
                 const { main, after } = dialogParts(html, type);
                 assert.deepEqual(fieldIds(main), BASELINE_FIELDS[type]);
                 assert.deepEqual(fieldIds(after), [], 'Advanced is the last part of the dialog');

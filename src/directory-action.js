@@ -16,6 +16,7 @@ module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
     const guard = require('./lib/path-guard');
     const { createError } = guard;
+    const { targetValue, validateTarget, writeTarget } = require('./lib/output')(RED);
 
     function DirectoryActionNode(config) {
         RED.nodes.createNode(this, config);
@@ -24,7 +25,7 @@ module.exports = function (RED) {
         this.action = config.action;
         this.source = config.source;
         this.sourceType = config.sourceType || 'str';
-        this.property = config.property || 'payload';
+        this.property = targetValue(config.property);
         this.propertyType = config.propertyType || 'msg';
         this.recursive = config.recursive !== false;
         // Editor-only safety settings; msg cannot change them.
@@ -48,6 +49,7 @@ module.exports = function (RED) {
                 if (done) done();
             };
             try {
+                if (closing) return finishClosed();
                 // Dynamic mode ignores the static source, so its type is not checked there.
                 if (!node.dynamic && !TYPES.source.includes(node.sourceType)) {
                     throw createError(
@@ -55,9 +57,7 @@ module.exports = function (RED) {
                         'INVALID_CONFIGURATION',
                     );
                 }
-                if (!TYPES.property.includes(node.propertyType)) {
-                    throw new Error(`Unsupported target property type: ${node.propertyType}`);
-                }
+                validateTarget(node.property, node.propertyType);
 
                 const currentAction = node.dynamic ? msg.file && msg.file.action : node.action;
                 const sourceRaw = node.dynamic
@@ -80,17 +80,16 @@ module.exports = function (RED) {
                 });
                 const parsed = path.parse(targetPath);
 
-                var file = {
+                const file = {
                     filetype: 'directory',
+                    action: currentAction,
+                    success: true,
                     path: targetPath,
                     dir: parsed.dir,
                     name: parsed.name,
                     base: parsed.base,
                     ext: parsed.ext,
                 };
-
-                const setOutputData = (data) =>
-                    node.setTypedProperty(node.property, node.propertyType, msg, data);
 
                 if (!ACTIONS.includes(currentAction))
                     throw createError(`Unknown action: ${currentAction}`, 'INVALID_ACTION');
@@ -105,9 +104,7 @@ module.exports = function (RED) {
                             recursive: recursive,
                         });
                         if (closing) return finishClosed();
-                        msg.file = { ...msg.file, ...file };
-                        await setOutputData(true);
-                        finishAction(`Created ${file.base}`);
+                        await finishAction(`Created ${file.base}`);
                         break;
 
                     case 'delete':
@@ -130,9 +127,7 @@ module.exports = function (RED) {
                             await fs.promises.rmdir(targetPath);
                         }
                         if (closing) return finishClosed();
-                        msg.file = { ...msg.file, ...file };
-                        await setOutputData(true);
-                        finishAction(`Deleted ${file.base}`);
+                        await finishAction(`Deleted ${file.base}`);
                         break;
 
                     case 'list': {
@@ -143,15 +138,18 @@ module.exports = function (RED) {
                             isClosing,
                         );
                         if (closing || !files) return finishClosed();
-                        file = { ...msg.file, ...file };
                         file.contents = files;
-                        await setOutputData(file);
-                        finishAction(`Listed ${files.length} items`);
+                        await finishAction(`Listed ${files.length} items`);
                         break;
                     }
                 }
 
-                function finishAction(statusText) {
+                async function finishAction(statusText) {
+                    if (closing) return finishClosed();
+                    await writeTarget(node, node.property, node.propertyType, msg, file, {
+                        merge: true,
+                        isClosing,
+                    });
                     // The node may have closed while the output was written.
                     if (closing) return finishClosed();
                     node.status.succeeded(statusText);
